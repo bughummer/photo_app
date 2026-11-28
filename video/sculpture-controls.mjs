@@ -72,6 +72,7 @@ export function mountSculptureControls(host, onChange) {
     refresh();
     input.addEventListener('input',()=>{
       values[name]=input.type==='checkbox' ? input.checked : input.type==='range' ? Number(input.value) : input.value;
+      if (name === 'camera') values.yaw = values.pitch = 0;
       preset.value='custom';
       refresh();
       onChange();
@@ -98,6 +99,7 @@ export function mountSculptureControls(host, onChange) {
   control('transition','Transition',{none:'None',in:'Source to sculpture',out:'Sculpture to source'});
   preset.addEventListener('change',()=>{
     Object.assign(values,sculptureDefaults,presets[preset.value]);
+    values.yaw = values.pitch = 0;
     for(const refresh of inputs.values()) refresh();
     onChange();
   });

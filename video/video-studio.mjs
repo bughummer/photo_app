@@ -48,6 +48,34 @@ const sculptureOptions = mountSculptureControls($('sculptureControls'), () => {
   }
 });
 
+const sculptureCanvas = $('sculptureCanvas');
+sculptureCanvas.tabIndex = 0;
+sculptureCanvas.setAttribute('aria-label', 'Time Sculpture preview. Drag or use arrow keys to rotate. Home resets the camera.');
+function rotateSculpture(yaw, pitch) {
+  sculptureOptions.yaw = (sculptureOptions.yaw || 0) + yaw;
+  sculptureOptions.pitch = Math.max(-Math.PI, Math.min(Math.PI, (sculptureOptions.pitch || 0) + pitch));
+  sculpture.render(video.currentTime, sculptureOptions, video);
+}
+let sculptureDrag;
+sculptureCanvas.addEventListener('pointerdown', event => {
+  if (!sculpture || event.button !== 0 || sculptureDrag) return;
+  sculptureCanvas.setPointerCapture(event.pointerId);
+  sculptureDrag = event;
+});
+sculptureCanvas.addEventListener('pointermove', event => {
+  if (!sculpture || sculptureDrag?.pointerId !== event.pointerId) return;
+  rotateSculpture((sculptureDrag.clientX - event.clientX) * .008, (sculptureDrag.clientY - event.clientY) * .008);
+  sculptureDrag = event;
+});
+sculptureCanvas.addEventListener('lostpointercapture', () => { sculptureDrag = null; });
+sculptureCanvas.addEventListener('keydown', event => {
+  const angles = { ArrowLeft: [.1, 0], ArrowRight: [-.1, 0], ArrowUp: [0, .1], ArrowDown: [0, -.1] };
+  if (!sculpture || (!angles[event.key] && event.key !== 'Home')) return;
+  event.preventDefault();
+  if (event.key === 'Home') sculptureOptions.yaw = sculptureOptions.pitch = 0;
+  rotateSculpture(...(angles[event.key] || [0, 0]));
+});
+
 function disposeSculpture() {
   sculptureAbort?.abort();
   sculptureAbort = sculptureLoading = null;

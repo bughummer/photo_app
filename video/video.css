@@ -16,6 +16,7 @@
 #sculptureControls output,#sculptureControls input[type=checkbox]{float:right}
 #sculptureControls input[type=color]{vertical-align:middle;margin-left:12px}
 .video-preview.sculpture-active #videoCanvas,#sculptureCanvas[hidden]{display:none!important}
-.video-preview #sculptureCanvas{cursor:default}
+.video-preview #sculptureCanvas{cursor:grab;touch-action:none}
+.video-preview #sculptureCanvas:active{cursor:grabbing}
 
 .video-preview.scene-active #videoCanvas,#sceneCanvas[hidden]{display:none!important}.video-preview #sceneCanvas{cursor:grab;touch-action:none}

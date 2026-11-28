@@ -30,6 +30,15 @@ test('Time Sculpture renders distinct forms, edits its time window and exports t
     await page.locator('#videoTimeline').fill('0.8');
     await page.waitForFunction(()=>document.querySelector('#videoStatus').textContent.includes('0.80 s'));
     const pixels=()=>page.locator('#sculptureCanvas').evaluate(canvas=>canvas.toDataURL());
+    const initial=await pixels();
+    const bounds=await page.locator('#sculptureCanvas').boundingBox();
+    await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x+bounds.width/2+80,bounds.y+bounds.height/2+30);
+    await page.mouse.up();
+    assert.notEqual(await pixels(),initial);
+    await page.locator('#sculptureCanvas').press('Home');
+    assert.equal(await pixels(),initial);
     const forms=new Set();
     for(const value of ['spiral','slices','volume','cloud']){
       await page.locator('#sculpture-shape').selectOption(value);

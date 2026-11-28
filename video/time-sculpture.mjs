@@ -216,6 +216,12 @@ export class TimeSculptureRenderer {
     u.shape.value=['spiral','slices','volume','cloud','ring'].indexOf(p.shape);
     u.materialMode.value=['source','block','lidar','hologram','neon','dream'].indexOf(p.finish);
     u.eye.value.fromArray(({front:[0,.12,3.25], overhead:[0,3.25,.08], side:[3.25,.25,0]})[p.camera] || [1.85,1.55,2.45]);
+    if (p.yaw || p.pitch) {
+      const orbit = new THREE.Spherical().setFromVector3(u.eye.value);
+      orbit.theta += p.yaw || 0;
+      orbit.phi += p.pitch || 0;
+      u.eye.value.setFromSpherical(orbit.makeSafe());
+    }
     const rgb=parseInt(p.key.slice(1),16);
     u.keyColor.value.set((rgb>>16)/255,((rgb>>8)&255)/255,(rgb&255)/255);
     u.interpolateFrames.value=p.interpolate;
