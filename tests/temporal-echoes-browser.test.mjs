@@ -9,7 +9,10 @@ import { chromium } from 'playwright';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('Temporal Echoes previews deterministic history, plays, exports PNG and MP4 with audio', { timeout: 120000 }, async () => {
+for (const [name, effect, canvasId, amount, gap] of [
+  ['Temporal Echoes', 'temporal-echoes', '#echoCanvas', '#echoStrength', '#echoGap'],
+  ['Afterimage Fan', 'afterimage-fan', '#fanCanvas', '#fanSpread', '#fanGap']
+]) test(`${name} previews history, plays, exports PNG and MP4 with audio`, { timeout: 120000 }, async () => {
   const port = 42000 + process.pid % 10000;
   const server = spawn(process.execPath, ['server.cjs'], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
   const work = mkdtempSync(path.join(tmpdir(), 'photo-flow-echo-'));
@@ -29,25 +32,25 @@ test('Temporal Echoes previews deterministic history, plays, exports PNG and MP4
     await page.locator('#videoTimeline').fill('1.2');
     await page.waitForTimeout(250);
     const original = await page.locator('#videoCanvas').evaluate(canvas => canvas.toDataURL());
-    await page.locator('#videoEffect').selectOption('temporal-echoes');
-    await page.waitForFunction(() => document.querySelector('#videoStatus').textContent.includes('Temporal Echoes frame at 1.20'));
-    assert.ok(await page.locator('#echoCanvas').isVisible());
-    const echo = await page.locator('#echoCanvas').evaluate(canvas => canvas.toDataURL());
+    await page.locator('#videoEffect').selectOption(effect);
+    await page.waitForFunction(name => document.querySelector('#videoStatus').textContent.includes(name + ' frame at 1.20'), name);
+    assert.ok(await page.locator(canvasId).isVisible());
+    const echo = await page.locator(canvasId).evaluate(canvas => canvas.toDataURL());
     assert.notEqual(echo, original, 'motion echoes change the output frame');
-    await page.locator('#echoStrength').fill('0');
+    await page.locator(amount).fill('0');
     await page.waitForTimeout(200);
-    const noTrail = await page.locator('#echoCanvas').evaluate(canvas => canvas.toDataURL());
-    assert.notEqual(noTrail, echo, 'strength control changes rendered echoes');
-    await page.locator('#echoStrength').fill('80');
-    await page.locator('#echoCount').fill('4');
-    await page.locator('#echoGap').fill('0.25');
-    await page.locator('#echoThreshold').fill('2');
+    const noTrail = await page.locator(canvasId).evaluate(canvas => canvas.toDataURL());
+    assert.notEqual(noTrail, echo, 'effect control changes the rendered history');
+    await page.locator(amount).fill('80');
+    if (effect === 'temporal-echoes') await page.locator('#echoCount').fill('4');
+    await page.locator(gap).fill('0.25');
+    if (effect === 'temporal-echoes') await page.locator('#echoThreshold').fill('2');
     await page.locator('#videoTimeline').fill('1.4');
     await page.waitForTimeout(300);
     const frame = await Promise.all([page.waitForEvent('download'), page.locator('#extractFrame').click()]).then(([file]) => file);
     const framePath = path.join(work, 'echo-frame.png');
     await frame.saveAs(framePath);
-    if (process.env.ECHO_DEBUG_PNG) await frame.saveAs(process.env.ECHO_DEBUG_PNG);
+    if (effect === 'temporal-echoes' && process.env.ECHO_DEBUG_PNG) await frame.saveAs(process.env.ECHO_DEBUG_PNG);
     assert.equal(readFileSync(framePath).subarray(0, 4).toString('hex'), '89504e47');
     await page.locator('#playVideo').click();
     const beforePlay = await page.locator('#sourceVideo').evaluate(video => video.currentTime);
@@ -67,7 +70,7 @@ test('Temporal Echoes previews deterministic history, plays, exports PNG and MP4
     });
     assert.deepEqual(timestamps, [{ age: 3, time: .25 }, { age: 2, time: .5 }, { age: 1, time: .75 }, { age: 0, time: 1 }]);
     await page.locator('#videoFile').setInputFiles(path.join(root, 'tests/fixtures/sample.mp4'));
-    await page.waitForFunction(() => document.querySelector('#videoStatus').textContent.includes('Temporal Echoes frame at 0.00'));
+    await page.waitForFunction(name => document.querySelector('#videoStatus').textContent.includes(name + ' frame at 0.00'), name);
     const mp4 = await Promise.all([page.waitForEvent('download', { timeout: 90000 }), page.locator('#exportVideo').click()]).then(([file]) => file);
     const mp4Path = path.join(work, 'echo.mp4');
     await mp4.saveAs(mp4Path);

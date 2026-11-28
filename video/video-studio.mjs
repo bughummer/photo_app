@@ -1,3 +1,7 @@
+import { mountSceneCloud } from './scene-cloud.mjs';
+import { TimeSculptureRenderer, sculptureSampling } from './time-sculpture.mjs';
+import { mountSculptureControls } from './sculpture-controls.mjs';
+import { AfterimageFanRenderer } from './afterimage-fan.mjs';
 import { VIDEO_EFFECTS, normalizeEffect } from './effect-interface.mjs';
 import { clampTime, formatTime } from './timeline.mjs';
 import { VideoMediaAdapter } from './media-adapters.mjs';
@@ -31,8 +35,53 @@ let exporting = false;
 let effect = normalizeEffect({ name: 'none', radius: 0.35, strength: 0.6 });
 let temporal = null;
 let cube = null;
+const isSceneCloud = () => $('videoEffect').value === 'scene-cloud';
+const sceneCloud = mountSceneCloud(()=>media,status,download);
+const isSculpture = () => $('videoEffect').value === 'time-sculpture';
+let sculpture = null;
+let sculptureLoading = null;
+let sculptureAbort = null;
+const sculptureOptions = mountSculptureControls($('sculptureControls'), () => {
+  if (isSculpture()) {
+    video.loop = sculptureOptions.loop;
+    sculpture?.render(video.currentTime, sculptureOptions, video);
+  }
+});
+
+function disposeSculpture() {
+  sculptureAbort?.abort();
+  sculptureAbort = sculptureLoading = null;
+  sculpture?.dispose();
+  sculpture = null;
+  $('sculptureCanvas').width = $('sculptureCanvas').height = 0;
+}
+
+async function prepareSculpture() {
+  if (sculpture) return;
+  if (sculptureLoading) return sculptureLoading;
+  const controller = new AbortController();
+  sculptureAbort = controller;
+  const { width, height, duration } = media;
+  const options = sculptureSampling(width, height, duration);
+  status('Sampling video for Time Sculpture…');
+  sculptureLoading = media.worker.request('sampleRange', { options }, progress => {
+    status('Sampling video for Time Sculpture… ' + Math.round(progress * 100) + '%');
+  }, controller.signal).then(volume => {
+    if (controller.signal.aborted) return;
+    const scale = Math.min(1, 640 / Math.max(width,height));
+    sculpture = new TimeSculptureRenderer($('sculptureCanvas'), Math.max(2,Math.round(width*scale)),
+      Math.max(2,Math.round(height*scale)), {...volume, data:new Uint8Array(volume.buffer)}, duration);
+  }).finally(() => {
+    if (sculptureAbort === controller) sculptureLoading = null;
+  });
+  return sculptureLoading;
+}
+
 const isCube = () => $('videoEffect').value === 'spacetime';
 const isSlit = () => $('videoEffect').value === 'slit-scan';
+const isFan = () => $('videoEffect').value === 'afterimage-fan';
+const usesHistory = () => isEcho() || isFan();
+const historyLabel = () => isFan() ? 'Afterimage Fan' : 'Temporal Echoes';
 const isEcho = () => $('videoEffect').value === 'temporal-echoes';
 const isFractured = () => $('videoEffect').value === 'fractured-identity';
 const isEroded = () => $('videoEffect').value === 'eroded-identity';
@@ -107,6 +156,7 @@ let echoHistory = null;
 let echoSeekAbort = null;
 
 function echoOptions() {
+  if (isFan()) return { count: 4, gap: Number($('fanGap').value), spread: Number($('fanSpread').value) / 100 };
   return normalizeEchoParams({ count: $('echoCount').value, gap: $('echoGap').value,
     strength: Number($('echoStrength').value) / 100, threshold: Number($('echoThreshold').value) / 100 });
 }
@@ -134,6 +184,7 @@ function disposeEcho() {
   echoSeekAbort?.abort(); echoSeekAbort = null;
   echoHistory?.dispose(); echoHistory = null;
   echoRenderer?.dispose(); echoRenderer = null;
+  $('fanCanvas').width = $('fanCanvas').height = 0;
   $('echoCanvas').width = $('echoCanvas').height = 0;
 }
 
@@ -142,7 +193,7 @@ function ensureEcho() {
   const scale = Math.min(1, 640 / Math.max(media.width, media.height));
   const width = Math.max(2, Math.round(media.width * scale));
   const height = Math.max(2, Math.round(media.height * scale));
-  echoRenderer = new EchoWebGLRenderer($('echoCanvas'), width, height);
+  echoRenderer = isFan() ? new AfterimageFanRenderer($('fanCanvas'), width, height) : new EchoWebGLRenderer($('echoCanvas'), width, height);
   echoHistory = new EchoPlaybackHistory(width, height);
 }
 let slitVolume = null;
@@ -215,10 +266,19 @@ function restoreCubeParameters() {
 }
 
 function syncEffectControls(announce = true) {
-  const temporalEffect = isCube() || isSlit();
-  $('frameEffectControls').hidden = temporalEffect || isEcho() || isFractured() || isEroded();
+  const temporalEffect = isCube() || isSlit() || isSceneCloud();
+  $('sceneControls').hidden = $('sceneCanvas').hidden = !isSceneCloud();
+  $('sceneBuild').disabled = !media || exporting;
+  canvas.parentElement.classList.toggle('scene-active',isSceneCloud());
+  video.loop = isSculpture() && sculptureOptions.loop;
+  $('sculptureControls').hidden = !isSculpture();
+  $('sculptureCanvas').hidden = !isSculpture();
+  canvas.parentElement.classList.toggle('sculpture-active', isSculpture());
+  $('frameEffectControls').hidden = isSculpture() || temporalEffect || usesHistory() || isFractured() || isEroded();
   $('fracturedVideoControls').hidden = !isFractured();
   $('erodedVideoControls').hidden = !isEroded();
+  $('fanControls').hidden = !isFan();
+  $('fanCanvas').hidden = !isFan();
   $('echoControls').hidden = !isEcho();
   $('slitControls').hidden = !isSlit();
   $('cubeControls').hidden = !isCube();
@@ -229,7 +289,7 @@ function syncEffectControls(announce = true) {
   $('erodedVideoCanvas').hidden = !isEroded();
   $('videoCanvas').parentElement.classList.toggle('cube-active', isCube());
   $('videoCanvas').parentElement.classList.toggle('slit-active', isSlit());
-  $('videoCanvas').parentElement.classList.toggle('echo-active', isEcho());
+  $('videoCanvas').parentElement.classList.toggle('echo-active', usesHistory());
   $('videoCanvas').parentElement.classList.toggle('fractured-active', isFractured());
   $('videoCanvas').parentElement.classList.toggle('eroded-active', isEroded());
   $('exportVideo').disabled = exporting || temporalEffect || !media?.exportAvailable;
@@ -241,7 +301,9 @@ function syncEffectControls(announce = true) {
   $('slitGenerate').disabled = exporting || !media;
   $('slitExport').disabled = !slitVolume;
   if (temporalEffect && media) { media.pause(); stopFrameLoop(); $('playVideo').textContent = 'Play'; }
-  if (isCube() && media) {
+  if (isSceneCloud() && media) {
+    if (announce) status('Reconstruct the full clip, or adjust the interval to reconstruct part of your walk.');
+  } else if (isCube() && media) {
     if (!cube) {
       try { cube = new SpacetimeViewer($('cubeViewport')); cube.onSlicePosition = value => { $('cubePosition').value = String(Math.round(value * 100)); $('cubePositionValue').value = `${Math.round(value * 100)}%`; }; cube.setOptions(cubeOptions()); }
       catch (error) { status(error.message, true); return; }
@@ -250,8 +312,8 @@ function syncEffectControls(announce = true) {
     if (announce) status(cube.volume ? 'Drag to rotate, Shift drag to pan, or scroll to zoom.' : 'Choose an interval and generate a spacetime volume.');
   } else if (isSlit() && media) {
     if (announce) status(slitVolume ? 'Adjust the line position, width, or direction to explore the scan.' : 'Choose an interval and generate a slit scan.');
-  } else if (isEcho() && media) {
-    try { ensureEcho(); if (announce) status('Temporal Echoes ready. Play or scrub to explore the trails.'); }
+  } else if (usesHistory() && media) {
+    try { ensureEcho(); if (announce) status(`${historyLabel()} ready. Play or scrub to explore the trails.`); }
     catch (error) { status(error.message, true); }
   } else if (isFractured() && media) {
     try { ensureFracture(); fractureHandles?.update(fractureControls.get().anchors,fractureControls.get().showAnchors); if (announce) status('Turbulent Glass ready. Play or scrub the video.'); }
@@ -259,7 +321,7 @@ function syncEffectControls(announce = true) {
   } else if (isEroded() && media) {
     try { ensureEroded(); erodedHandles?.update(erodedControls.get().anchors,erodedControls.get().showAnchors); if(announce)status('Eroded Identity ready. Play or scrub the video.'); }
     catch(error){status(error.message,true)}
-  } else if (media) scheduleExtract(video.currentTime);
+  } else if (media && !isSculpture()) scheduleExtract(video.currentTime);
 }
 
 function status(message, error = false) {
@@ -280,7 +342,9 @@ function updateTime(time = video.currentTime) {
 
 function renderLive() {
   if (!media || video.readyState < 2) return;
-  if (isEcho()) {
+  if (isSculpture()) {
+    sculpture?.render(video.currentTime, sculptureOptions, video);
+  } else if (usesHistory()) {
     if (!echoRenderer) return;
     const params = echoOptions(), time = video.currentTime;
     echoRenderer.render(video, echoHistory.sourcesAt(time, params), params);
@@ -327,6 +391,19 @@ async function renderExtracted(time) {
   if (!media || !renderer) return;
   const version = ++seekVersion;
   const current = media;
+  if (isSceneCloud()) return;
+  if (isSculpture()) {
+    try { await prepareSculpture(); }
+    catch (error) { if (error.name === 'AbortError') return; throw error; }
+    if (current !== media || version !== seekVersion || !isSculpture()) return;
+    const playhead = video.paused ? time : video.currentTime;
+    const source = sculptureOptions.transition !== 'none' && video.paused ? await current.frameAt(playhead) : video;
+    if (current !== media || version !== seekVersion || !isSculpture()) return;
+    sculpture.render(playhead, sculptureOptions, source);
+    updateTime(playhead);
+    status(`Time Sculpture frame at ${playhead.toFixed(2)} s.`);
+    return;
+  }
   if (isEroded()) {
     ensureEroded();
     const frame=await current.frameAt(time);
@@ -349,7 +426,7 @@ async function renderExtracted(time) {
     status(`Turbulent Glass frame at ${time.toFixed(2)} s.`);
     return;
   }
-  if (isEcho()) {
+  if (usesHistory()) {
     ensureEcho();
     echoSeekAbort?.abort();
     const controller = new AbortController();
@@ -358,14 +435,14 @@ async function renderExtracted(time) {
     let result;
     try {
       result = await current.echoFramesAt(time, params, controller.signal);
-      if (version !== seekVersion || current !== media || !isEcho()) return;
+      if (version !== seekVersion || current !== media || !usesHistory()) return;
       const frame = result.frames.find(item => item.age === 0);
       const histories = Array.from({ length: params.count }, (_, index) => result.frames.find(item => item.age === index + 1)?.bitmap || null);
       echoRenderer.render(frame.bitmap, histories, params);
       echoHistory.clear();
       for (const item of result.frames) echoHistory.capture(item.bitmap, item.time, params);
       updateTime(time);
-      status(`Temporal Echoes frame at ${time.toFixed(2)} s. Play or scrub to explore the trails.`);
+      status(`${historyLabel()} frame at ${time.toFixed(2)} s. Play or scrub to explore the trails.`);
     } finally {
       result?.frames.forEach(item => item.bitmap.close());
       if (echoSeekAbort === controller) echoSeekAbort = null;
@@ -393,6 +470,12 @@ function closeMedia() {
   $('erodedVideoCanvas').hidden = true;
   $('fracturedVideoCanvas').hidden = true;
   disposeEcho();
+  disposeSculpture();
+  sceneCloud.reset();
+  $('sceneCanvas').hidden = true;
+  $('sceneBuild').disabled = true;
+  $('sculptureCanvas').hidden = true;
+  $('fanCanvas').hidden = true;
   $('echoCanvas').hidden = true;
   slitGeneration++; slitRenderVersion++;
   clearTimeout(slitTimer);
@@ -416,7 +499,7 @@ function closeMedia() {
   renderer?.dispose();
   renderer = null;
   $('videoEmpty').textContent = 'Open a video to preview its frames.';
-  $('videoCanvas').parentElement.classList.remove('loaded', 'cube-active', 'slit-active', 'echo-active', 'fractured-active', 'eroded-active');
+  $('videoCanvas').parentElement.classList.remove('loaded', 'scene-active', 'cube-active', 'slit-active', 'echo-active', 'fractured-active', 'eroded-active');
   $('playVideo').textContent = 'Play';
   controls(false);
 }
@@ -435,6 +518,8 @@ async function openFile(file) {
     renderer = new WebGL2VideoRenderer(canvas, details.width, details.height);
     temporal = new TemporalEffectsEngine(next);
     restoreEchoParameters();
+    $('sceneStart').value = '0';
+    $('sceneEnd').value = String(details.duration);
     $('slitStartTime').value = '0';
     $('slitEndTime').value = String(details.duration);
     restoreSlitParameters();
@@ -450,7 +535,7 @@ async function openFile(file) {
     controls(true, details.exportAvailable);
     syncEffectControls();
     await renderExtracted(0);
-    if (!isCube() && !isSlit() && !isEcho() && !isFractured() && !isEroded()) status(details.exportAvailable ? 'Ready. Drag on the frame to position the effect, or scrub the timeline.' : `Preview ready. ${details.exportReason} Frame PNG export is available.`);
+    if (!isSceneCloud() && !isSculpture() && !isCube() && !isSlit() && !usesHistory() && !isFractured() && !isEroded()) status(details.exportAvailable ? 'Ready. Drag on the frame to position the effect, or scrub the timeline.' : `Preview ready. ${details.exportReason} Frame PNG export is available.`);
   } catch (error) {
     closeMedia();
     $('videoEmpty').textContent = error.message;
@@ -482,7 +567,10 @@ $('videoTimeline').addEventListener('input', event => {
 
 function updateEffect() {
   const name = $('videoEffect').value;
-  if (name !== 'temporal-echoes' && echoRenderer) disposeEcho();
+  ++seekVersion;
+  if (!isSceneCloud()) sceneCloud.reset();
+  if (!isSculpture() && (sculpture || sculptureLoading)) disposeSculpture();
+  if (echoRenderer && (!usesHistory() || isFan() !== (echoRenderer instanceof AfterimageFanRenderer))) disposeEcho();
   if (name !== 'fractured-identity' && fracturePreview) disposeFracture();
   if (name !== 'eroded-identity' && erodedPreview) disposeEroded();
   if (name !== 'slit-scan') {
@@ -490,8 +578,9 @@ function updateEffect() {
     if (slitSampling) { temporal?.cancel(); slitSampling = false; $('slitCancel').disabled = true; }
     if (slitVolume) { slitVolume = null; $('slitExport').disabled = true; $('slitCanvas').width = 0; $('slitCanvas').height = 0; if (!cube?.volume) temporal?.clear(); }
   }
-  if (name === 'spacetime' || name === 'slit-scan') { syncEffectControls(); return; }
-  if (name === 'temporal-echoes') { syncEffectControls(); if (media) { if (video.paused) scheduleExtract(video.currentTime); else renderLive(); } return; }
+  if (isSculpture()) { syncEffectControls(); if (media) scheduleExtract(video.currentTime); return; }
+  if (isSceneCloud() || name === 'spacetime' || name === 'slit-scan') { syncEffectControls(); return; }
+  if (usesHistory()) { syncEffectControls(); if (media) { if (video.paused) scheduleExtract(video.currentTime); else renderLive(); } return; }
   if (name === 'eroded-identity') { syncEffectControls(); if(media){if(video.paused)scheduleExtract(video.currentTime);else renderLive()} return; }
   if (name === 'fractured-identity') { syncEffectControls(); if (media) { if (video.paused) scheduleExtract(video.currentTime); else renderLive(); } return; }
   const defaultDrag = name === 'smear' && !effect.deltaX && !effect.deltaY ? { deltaX: 0.08 } : {};
@@ -503,6 +592,11 @@ function updateEffect() {
   syncEffectControls();
 }
 for (const id of ['videoEffect', 'videoSize', 'videoStrength']) $(id).addEventListener(id === 'videoEffect' ? 'change' : 'input', updateEffect);
+for (const id of ['fanGap', 'fanSpread']) $(id).addEventListener('input', () => {
+  $('fanGapValue').value = Number($('fanGap').value).toFixed(2) + ' s';
+  $('fanSpreadValue').value = $('fanSpread').value + '%';
+  if (media && isFan()) { if (video.paused) scheduleExtract(video.currentTime); else renderLive(); }
+});
 for (const id of ['echoCount', 'echoGap', 'echoStrength', 'echoThreshold']) $(id).addEventListener('input', () => {
   updateEchoLabels();
   temporal?.saveParameters('temporal-echoes', echoOptions());
@@ -649,7 +743,7 @@ $('extractFrame').addEventListener('click', async () => {
   if (!media) return;
   try {
     await renderExtracted(video.currentTime);
-    const target = isEcho() ? $('echoCanvas') : isFractured() ? $('fracturedVideoCanvas') : isEroded() ? $('erodedVideoCanvas') : canvas;
+    const target = isSculpture() ? $('sculptureCanvas') : isFan() ? $('fanCanvas') : isEcho() ? $('echoCanvas') : isFractured() ? $('fracturedVideoCanvas') : isEroded() ? $('erodedVideoCanvas') : canvas;
     const blob = await new Promise(resolve => target.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('Could not make a PNG from this frame.');
     download(blob, 'photo-flow-frame.png');
@@ -666,7 +760,7 @@ $('exportVideo').addEventListener('click', async () => {
   $('exportVideo').disabled = true;
   status('Exporting MP4 locally… 0%');
   try {
-    const exportEffect = isEcho() ? { name: 'temporal-echoes', ...echoOptions() } : isFractured() ? { name:'fractured-identity',...fractureControls.get() } : isEroded() ? {name:'eroded-identity',...erodedControls.get()} : effect;
+    const exportEffect = isSculpture() ? {name:'time-sculpture', ...sculptureOptions} : usesHistory() ? { name: $('videoEffect').value, ...echoOptions() } : isFractured() ? { name:'fractured-identity',...fractureControls.get() } : isEroded() ? {name:'eroded-identity',...erodedControls.get()} : effect;
     const { buffer, audioWarning } = await media.export(exportEffect, progress => status(`Exporting MP4 locally… ${Math.round(progress * 100)}%`));
     download(new Blob([buffer], { type: 'video/mp4' }), 'photo-flow-video.mp4');
     status(audioWarning || 'MP4 exported with original AAC audio when present.');

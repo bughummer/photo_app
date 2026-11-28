@@ -17,7 +17,7 @@
       <aside class="video-panel">
         <div class="section-label">VIDEO EFFECT</div>
         <label for="videoEffect">Effect</label>
-        <select id="videoEffect"><option value="none">Original video</option><option value="fractured-identity">Turbulent Glass</option><option value="eroded-identity">Eroded Identity</option><option value="temporal-echoes">Temporal Echoes</option><option value="slit-scan">Slit Scan</option><option value="spacetime">Spacetime Cube</option></select>
+        <select id="videoEffect"><option value="none">Original video</option><option value="fractured-identity">Turbulent Glass</option><option value="eroded-identity">Eroded Identity</option><option value="scene-cloud">Scene Point Cloud</option><option value="time-sculpture">Time Sculpture</option><option value="afterimage-fan">Afterimage Fan</option><option value="temporal-echoes">Temporal Echoes</option><option value="slit-scan">Slit Scan</option><option value="spacetime">Spacetime Cube</option></select>
         <div id="frameEffectControls">
           <p>Choose an effect, then click or drag on the frame to place it. The same settings apply across the clip.</p>
           <label class="slider-label" for="videoSize"><span>Area</span><output id="videoSizeValue">35%</output></label>
@@ -26,6 +26,20 @@
           <input id="videoStrength" type="range" min="5" max="100" value="60">
         </div>
         <div id="fracturedVideoControls" hidden></div><div id="erodedVideoControls" hidden></div>
+        <div id="sceneControls" hidden>
+          <p>Reconstruct a walk from overlapping camera views. The full clip is selected by default. Sections without a reliable connection are saved separately in relative units.</p>
+          <div class="cube-pair"><label>Start (s)<input id="sceneStart" type="number" min="0" step="any" value="0"></label><label>End (s)<input id="sceneEnd" type="number" min="0" step="any" value="2"></label></div>
+          <label>Horizontal field of view (°)<input id="sceneFov" type="number" min="20" max="120" value="60"></label>
+          <div class="cube-actions"><button class="button" id="sceneBuild" disabled>Reconstruct walk</button><button class="button" id="sceneStop" disabled>Stop</button></div>
+          <label>Reconstructed section<select id="sceneSection" disabled></select></label>
+          <div class="cube-actions"><button class="button" id="sceneSave" disabled>Save colored PLY</button></div>
+        </div>
+        <div id="sculptureControls" hidden></div>
+        <div id="fanControls" hidden>
+          <p>Earlier frames fan out behind the current image. Highlights rise from each sheet as colored points.</p>
+          <label class="slider-label" for="fanSpread"><span>Fan spread</span><output id="fanSpreadValue">70%</output></label><input id="fanSpread" type="range" min="0" max="100" value="70">
+          <label class="slider-label" for="fanGap"><span>Time between sheets</span><output id="fanGapValue">0.18 s</output></label><input id="fanGap" type="range" min=".05" max=".5" step=".01" value=".18">
+        </div>
         <div id="echoControls" hidden>
           <p>Moving details leave fading copies of their earlier positions. Play or scrub the video to explore the trail, then save a frame or export MP4.</p>
           <label class="slider-label" for="echoCount"><span>Echoes</span><output id="echoCountValue">3</output></label><input id="echoCount" type="range" min="1" max="4" step="1" value="3">
@@ -68,7 +82,7 @@
         <p class="video-note">Playback keeps the source audio. MP4 export copies AAC audio when supported. Stage 1 exports up to 60 seconds at a working resolution of 1280 pixels.</p>
       </aside>
       <section class="video-workspace" aria-label="Video preview">
-        <div class="video-preview"><canvas id="videoCanvas" aria-label="Effect preview"></canvas><canvas id="fracturedVideoCanvas" aria-label="Turbulent Glass preview" hidden></canvas><canvas id="erodedVideoCanvas" aria-label="Eroded Identity preview" hidden></canvas><canvas id="echoCanvas" aria-label="Temporal Echoes preview" hidden></canvas><canvas id="slitCanvas" aria-label="Slit Scan preview" hidden></canvas><div id="cubeViewport" aria-label="Interactive spacetime volume" hidden></div><div id="videoEmpty">Open a video to preview its frames.</div></div>
+        <div class="video-preview"><canvas id="videoCanvas" aria-label="Effect preview"></canvas><canvas id="fracturedVideoCanvas" aria-label="Turbulent Glass preview" hidden></canvas><canvas id="erodedVideoCanvas" aria-label="Eroded Identity preview" hidden></canvas><canvas id="sceneCanvas" width="800" height="520" tabindex="0" aria-label="Scene point cloud. Drag or use arrow keys to rotate, scroll to zoom, Home to reset." hidden></canvas><canvas id="sculptureCanvas" aria-label="Time Sculpture preview" hidden></canvas><canvas id="fanCanvas" aria-label="Afterimage Fan preview" hidden></canvas><canvas id="echoCanvas" aria-label="Temporal Echoes preview" hidden></canvas><canvas id="slitCanvas" aria-label="Slit Scan preview" hidden></canvas><div id="cubeViewport" aria-label="Interactive spacetime volume" hidden></div><div id="videoEmpty">Open a video to preview its frames.</div></div>
         <div class="video-controls">
           <button id="playVideo" class="button" disabled>Play</button>
           <span id="videoTime">0:00 / 0:00</span>

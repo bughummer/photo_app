@@ -6,3 +6,16 @@
 .video-preview.fractured-active #videoCanvas{display:none}.video-preview.fractured-active #fracturedVideoCanvas{display:block;cursor:default}#fracturedVideoCanvas[hidden]{display:none!important}
 
 .video-preview.eroded-active #videoCanvas{display:none}.video-preview.eroded-active #erodedVideoCanvas{display:block;cursor:default}#erodedVideoCanvas[hidden]{display:none!important}
+
+#fanControls>input[type=range]{width:100%}#fanCanvas[hidden]{display:none!important}.video-preview #fanCanvas{cursor:default}
+
+#sculptureControls details{padding:12px 0;border-bottom:1px solid #383941}
+#sculptureControls summary{font-size:14px;font-weight:600;cursor:pointer}
+#sculptureControls label{display:block;font-size:13px;margin:12px 0}
+#sculptureControls select,#sculptureControls input[type=range]{display:block;width:100%;margin-top:5px}
+#sculptureControls output,#sculptureControls input[type=checkbox]{float:right}
+#sculptureControls input[type=color]{vertical-align:middle;margin-left:12px}
+.video-preview.sculpture-active #videoCanvas,#sculptureCanvas[hidden]{display:none!important}
+.video-preview #sculptureCanvas{cursor:default}
+
+.video-preview.scene-active #videoCanvas,#sceneCanvas[hidden]{display:none!important}.video-preview #sceneCanvas{cursor:grab;touch-action:none}
