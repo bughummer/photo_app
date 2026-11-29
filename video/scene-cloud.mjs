@@ -33,6 +33,7 @@ export function mountSceneCloud(getMedia,status,download) {
   const canvas=$('sceneCanvas'), context=canvas.getContext('2d');
   let controller, cloud, yaw=0, pitch=0, zoom=1, drag;
   const sections=new Map(), selector=$('sceneSection');
+  let colmapId, colmapOutput;
   let panX=0,panY=0;
   let center=[0,0,0], radius=1;
   function draw() {
@@ -56,6 +57,8 @@ export function mountSceneCloud(getMedia,status,download) {
   function reset() {
     controller?.abort();controller=null;cloud=null;drag=null;
     sections.clear();
+    colmapId=colmapOutput=null;
+    $('sceneDense').disabled=true;
     selector.replaceChildren();
     selector.disabled=true;
     $('sceneStop').disabled=true;
@@ -102,16 +105,94 @@ export function mountSceneCloud(getMedia,status,download) {
   }
   selector.onchange=showSection;
   $('sceneSave').onclick=()=>{
+    if(colmapOutput){
+      download(colmapOutput.blob, 'colmap-'+colmapOutput.mode+'.ply');
+      return;
+    }
     const section=sections.get(Number(selector.value));
     if(section)download(new Blob([plyHeader(section.count),...section.chunks.map(plyVertices)],
       {type:'application/octet-stream'}),'street-section-'+selector.value+'.ply');
   };
   $('sceneStop').onclick=()=>controller?.abort();
+  async function runColmap(mode, params, file) {
+    const run=new AbortController();
+    controller=run;
+    $('sceneStop').disabled=false;
+    $('sceneDense').disabled=true;
+    status(mode==='sparse' ? 'Sending video to the local COLMAP process…' : 'Starting dense reconstruction…');
+    try {
+      const headers={'X-Photo-Flow':'colmap'};
+      const endpoint='/api/colmap/'+mode;
+      const response=await fetch(endpoint+'?'+new URLSearchParams(params), {
+        method:'POST',headers,body:file,signal:run.signal
+      });
+      if(!response.ok) throw new Error(await response.text());
+      let pending='', id, message;
+      for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
+        pending+=chunk;
+        const lines=pending.split('\n');
+        pending=lines.pop();
+        for(const line of lines){
+          const event=JSON.parse(line);
+          if(event.error)throw new Error(event.message);
+          message=event.message;
+          if(event.id)id=event.id;
+          if(controller===run)status(message);
+        }
+      }
+      if(!id)throw new Error('COLMAP stopped before producing a point cloud.');
+      const result=await fetch(endpoint+'?'+new URLSearchParams({id}),{headers,signal:run.signal});
+      if(!result.ok)throw new Error('Could not read the COLMAP point cloud.');
+      const blob=await result.blob();
+      const {PLYLoader}=await import('../node_modules/three/examples/jsm/loaders/PLYLoader.js');
+      const geometry=new PLYLoader().parse(await blob.arrayBuffer());
+      if(controller!==run || run.signal.aborted){geometry.dispose();return;}
+      const vertices=geometry.getAttribute('position'), rgb=geometry.getAttribute('color');
+      if(!vertices?.count){geometry.dispose();throw new Error('COLMAP produced an empty point cloud.');}
+      const stride=Math.ceil(vertices.count/30000);
+      const positions=[], colors=[];
+      const {Color}=await import('../node_modules/three/build/three.module.js');
+      const color=new Color();
+      for(let i=0;i<vertices.count;i+=stride){
+        positions.push(vertices.getX(i),-vertices.getY(i),-vertices.getZ(i));
+        if(rgb)color.fromBufferAttribute(rgb,i).convertLinearToSRGB();
+        colors.push(Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255));
+      }
+      if(controller!==run || run.signal.aborted){geometry.dispose();return;}
+      const count=vertices.count;
+      geometry.dispose();
+      colmapId=id;
+      colmapOutput={blob,mode};
+      cloud={positions,colors:new Uint8Array(colors)};
+      frameCloud();
+      $('sceneSave').disabled=false;
+      status(`${message} ${count.toLocaleString()} points. Drag to rotate.`);
+    } catch(error) {
+      if(controller===run)status(run.signal.aborted ? 'COLMAP reconstruction stopped.' : error.message,!run.signal.aborted);
+    } finally {
+      if(controller===run){
+        controller=null;
+        $('sceneStop').disabled=true;
+        $('sceneDense').disabled=!colmapId;
+      }
+    }
+  }
+  $('sceneDense').onclick=()=>{if(!controller && colmapId)runColmap('dense',{id:colmapId});};
   $('sceneBuild').onclick=async()=>{
     const media=getMedia();
-    if(!media)return;
+    if(!media || controller)return;
     const start=$('sceneStart').valueAsNumber,end=$('sceneEnd').valueAsNumber,fov=$('sceneFov').valueAsNumber;
-    if(!(start>=0 && end>start && end<=media.duration && fov>=20 && fov<=120)){
+    if(!(start>=0 && end>start && end<=media.duration)){
+      status('Choose an interval inside the clip.',true);return;
+    }
+    if($('sceneEngine').value==='colmap'){
+      const fps=$('sceneFps').valueAsNumber;
+      if(!(fps>=1 && fps<=6)){status('Choose a frame rate from 1 to 6.',true);return;}
+      reset();
+      await runColmap('sparse',{start,end,fps},media.file);
+      return;
+    }
+    if(!(fov>=20 && fov<=120)){
       status('Choose an interval inside the clip and a horizontal field of view from 20° to 120°.',true);return;
     }
     reset();

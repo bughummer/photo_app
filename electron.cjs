@@ -1,5 +1,6 @@
 const { app, BrowserWindow } = require('electron');
 const { server } = require('./server.cjs');
+const { stopColmap } = require('./colmap.cjs');
 let baseUrl;
 
 function createWindow() {
@@ -27,7 +28,7 @@ app.whenReady().then(async () => {
   });
 });
 
-app.on('before-quit', () => server.close());
+app.on('before-quit', () => { stopColmap(); server.close(); });
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

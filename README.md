@@ -16,6 +16,10 @@ Images are processed locally. Fragment field, Particle bloom, and Point cloud ar
 
 ## Video Studio Stage 1
 
+For street reconstruction, install **COLMAP** and **FFmpeg** on the computer running Video Studio. Make both available on PATH, or set `COLMAP_BIN` and `FFMPEG_BIN` to their executable paths before starting the app.
+
+Choose **Scene Point Cloud → COLMAP** and click **Reconstruct walk**. The default samples three frames per second at up to 1,280 pixels on the long edge. Adjust the interval or sample rate to trade processing time for overlap between views. Video Studio displays the largest connected sparse model and its registered frame count. **Build dense cloud (CUDA)** reuses that model and requires a CUDA-enabled COLMAP build and compatible NVIDIA GPU. Set `COLMAP_GPU=1` to enable GPU feature extraction and matching on a compatible install. Use **Save colored PLY** to export the current result. **Browser preview** runs the original lightweight reconstruction.
+
 Open a local MP4 or WebM in a recent Chrome, Edge, or Electron release with WebCodecs and OffscreenCanvas. Play or scrub the timeline, choose a frame-compatible effect, and click or drag on the preview to place it. **Save frame PNG** extracts the currently selected frame with the effect applied. **Export MP4** renders the effect over the full clip locally. Original AAC audio is copied into MP4 when present; other audio codecs produce a clear silent-export notice. Stage 1 limits input files to 500 MB, export duration to 60 seconds, working resolution to 1280 pixels, and output to 200 MB. Export runs in a worker and uses a bounded frame cache.
 
 See [Video Studio design](docs/video-studio.md) for the audit, effect compatibility, module boundaries, and later-stage plans. Run `npm test` for timeline, cache, browser decoding, seeking, effects, exports, and Image Studio regression checks. On a fresh machine, run `npx playwright install chromium` first, or set `CHROMIUM_PATH` to an installed Chromium executable.

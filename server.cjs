@@ -1,11 +1,17 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { handleColmap, cleanup } = require('./colmap.cjs');
 
 const root = __dirname;
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 const server = http.createServer((request, response) => {
-  const pathname = new URL(request.url, 'http://localhost').pathname;
+  const url = new URL(request.url, 'http://localhost');
+  const pathname = url.pathname;
+  if (pathname.startsWith('/api/colmap/')) {
+    handleColmap(request, response, url).catch(() => response.destroy());
+    return;
+  }
   const file = path.resolve(root, `.${pathname === '/' ? '/index.html' : pathname}`);
   if (!file.startsWith(`${root}${path.sep}`) || !types[path.extname(file)]) {
     response.writeHead(404).end();
@@ -16,6 +22,7 @@ const server = http.createServer((request, response) => {
     else response.writeHead(200, { 'Content-Type': types[path.extname(file)] }).end(data);
   });
 });
+server.on('close', () => cleanup().catch(() => {}));
 
 module.exports = { server };
 

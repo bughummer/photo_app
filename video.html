@@ -27,12 +27,15 @@
         </div>
         <div id="fracturedVideoControls" hidden></div><div id="erodedVideoControls" hidden></div>
         <div id="sceneControls" hidden>
-          <p>Reconstruct a walk from overlapping camera views. The full clip is selected by default. Sections without a reliable connection are saved separately in relative units.</p>
+          <label>Reconstruction engine<select id="sceneEngine"><option value="colmap">COLMAP</option><option value="browser">Browser preview</option></select></label>
+          <label>COLMAP sample rate (frames/s)<input id="sceneFps" type="number" min="1" max="6" step="1" value="3"></label>
+          <p>COLMAP previews the largest connected model. Lower the sample rate or select a shorter interval to speed up reconstruction.</p>
           <div class="cube-pair"><label>Start (s)<input id="sceneStart" type="number" min="0" step="any" value="0"></label><label>End (s)<input id="sceneEnd" type="number" min="0" step="any" value="2"></label></div>
           <label>Horizontal field of view (°)<input id="sceneFov" type="number" min="20" max="120" value="60"></label>
           <div class="cube-actions"><button class="button" id="sceneBuild" disabled>Reconstruct walk</button><button class="button" id="sceneStop" disabled>Stop</button></div>
           <label>Reconstructed section<select id="sceneSection" disabled></select></label>
           <div class="cube-actions"><button class="button" id="sceneSave" disabled>Save colored PLY</button></div>
+          <button class="button" id="sceneDense" disabled>Build dense cloud (CUDA)</button>
         </div>
         <div id="sculptureControls" hidden></div>
         <div id="fanControls" hidden>
@@ -95,6 +98,7 @@
     <input id="videoFile" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" hidden>
     <video id="sourceVideo" preload="metadata" playsinline hidden></video>
   </main>
+  <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
   <script type="module" src="video/video-studio.mjs"></script>
 </body>
 </html>
