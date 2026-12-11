@@ -1,3 +1,5 @@
+import { TurbulentInk } from './turbulent-ink.mjs';
+
 const $ = id => document.getElementById(id);
 const stage = $('stage'), base = $('canvas'), canvas = $('paintityCanvas');
 const panel = $('paintityControls'), play = $('paintityPlay'), gif = $('paintityGif');
@@ -6,6 +8,7 @@ const reader = sample.getContext('2d', { willReadFrequently: true });
 const preview = canvas.getContext('2d');
 const duration = 4;
 let source, active = false, playing = true, exporting = false;
+let effect, ink;
 let strokes = [], time = 0, epoch = 0, frame = 0, lastDraw = 0;
 
 function fit() {
@@ -22,9 +25,16 @@ function prepare() {
   const scale = Math.min(1, 640 / Math.max(source.width, source.height));
   const width = sample.width = canvas.width = Math.max(1, Math.round(source.width * scale));
   const height = sample.height = canvas.height = Math.max(1, Math.round(source.height * scale));
+  reader.drawImage(source, 0, 0, width, height);
+  if (effect === 'turbulent-ink') {
+    ink ??= new TurbulentInk();
+    ink.source = null;
+    return;
+  }
+  reader.globalCompositeOperation = 'destination-over';
   reader.fillStyle = '#dcd5c9';
   reader.fillRect(0, 0, width, height);
-  reader.drawImage(source, 0, 0, width, height);
+  reader.globalCompositeOperation = 'source-over';
   const pixels = reader.getImageData(0, 0, width, height).data;
   const offset = (x, y) => 4 * (Math.max(0, Math.min(height - 1, Math.round(y))) * width +
     Math.max(0, Math.min(width - 1, Math.round(x))));
@@ -53,9 +63,13 @@ function prepare() {
   }
 }
 
-function render(context, seconds, motion, marks = strokes, underpainting = sample) {
-  const { width, height } = underpainting;
+function render(context, seconds, motion, marks = strokes, underpainting = sample, style = effect) {
   const phase = seconds / duration * Math.PI * 2;
+  if (style === 'turbulent-ink') {
+    ink.render(context, underpainting, phase, motion);
+    return;
+  }
+  const { width, height } = underpainting;
   context.setTransform(context.canvas.width / width, 0, 0, context.canvas.height / height, 0, 0);
   context.globalAlpha = 1;
   context.drawImage(underpainting, 0, 0);
@@ -100,9 +114,13 @@ function sync() {
   if (playing) frame = requestAnimationFrame(tick);
 }
 for (const button of document.querySelectorAll('[data-brush]')) button.addEventListener('click', () => {
-  const next = button.dataset.brush === 'paintity';
-  if (active === next) return;
+  const selected = button.dataset.brush;
+  const next = selected === 'paintity' || selected === 'turbulent-ink';
+  if (effect === selected || (!active && !next)) return;
+  effect = selected;
   active = next;
+  $('paintityBrushControls').hidden = selected !== 'paintity';
+  canvas.setAttribute('aria-label', selected === 'turbulent-ink' ? 'Animated Turbulent Ink preview' : 'Animated Paintity preview');
   panel.hidden = !active;
   stage.classList.toggle('paintity-active', active);
   $('brushControls').hidden = active || stage.matches('.fractured-active, .eroded-active');
@@ -123,16 +141,17 @@ play.onclick = () => {
   sync();
 };
 
-function download(blob, extension) {
+function download(blob, extension, style = effect) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = 'photo-flow-paintity.' + extension;
+  link.download = 'photo-flow-' + style + '.' + extension;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 window.PhotoFlowPaintityImage = {
   exportStill() {
-    if (source && active) canvas.toBlob(blob => { if (blob) download(blob, 'png'); }, 'image/png');
+    const style = effect;
+    if (source && active) canvas.toBlob(blob => { if (blob) download(blob, 'png', style); }, 'image/png');
   }
 };
 gif.onclick = async () => {
@@ -140,6 +159,7 @@ gif.onclick = async () => {
   exporting = gif.disabled = true;
   const status = $('paintityStatus');
   const marks = strokes, movement = motion();
+  const style = effect;
   const underpainting = document.createElement('canvas');
   underpainting.width = sample.width;
   underpainting.height = sample.height;
@@ -154,9 +174,13 @@ gif.onclick = async () => {
     const context = output.getContext('2d', { alpha: false, willReadFrequently: true });
     const encoder = GIFEncoder();
     const delay = 80, count = duration * 1000 / delay;
-    const palette = quantize(underpainting.getContext('2d').getImageData(0, 0, underpainting.width, underpainting.height).data, 256);
+    if (style === 'turbulent-ink') render(context, 0, movement, marks, underpainting, style);
+    const palettePixels = style === 'turbulent-ink'
+      ? context.getImageData(0, 0, width, height).data
+      : underpainting.getContext('2d').getImageData(0, 0, underpainting.width, underpainting.height).data;
+    const palette = quantize(palettePixels, 256);
     for (let i = 0; i < count; i++) {
-      render(context, i*delay/1000, movement, marks, underpainting);
+      render(context, i*delay/1000, movement, marks, underpainting, style);
       const pixels = context.getImageData(0, 0, width, height).data;
       encoder.writeFrame(applyPalette(pixels, palette), width, height, i ? {delay} : {palette, delay, repeat:0});
       if (i%4===0) {
@@ -165,7 +189,7 @@ gif.onclick = async () => {
       }
     }
     encoder.finish();
-    download(new Blob([encoder.bytes()], {type:'image/gif'}), 'gif');
+    download(new Blob([encoder.bytes()], {type:'image/gif'}), 'gif', style);
     status.textContent = 'GIF saved.';
   } catch (error) {
     status.textContent = 'Could not export GIF. ' + error.message;

@@ -459,7 +459,7 @@
     if (!state.ready) return;
     if (state.brush === 'fractured' && window.PhotoFlowFracturedImage) { window.PhotoFlowFracturedImage.exportStill(); return; }
     if (state.brush === 'eroded' && window.PhotoFlowErodedImage) { window.PhotoFlowErodedImage.exportStill(); return; }
-    if (state.brush === 'paintity' && window.PhotoFlowPaintityImage) { window.PhotoFlowPaintityImage.exportStill(); return; }
+    if (['paintity', 'turbulent-ink'].includes(state.brush) && window.PhotoFlowPaintityImage) { window.PhotoFlowPaintityImage.exportStill(); return; }
     stopMotion();
     particles.stop();
     draw();
