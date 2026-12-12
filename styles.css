@@ -14,3 +14,5 @@
 #paintityCanvas[hidden],#paintityControls[hidden]{display:none!important}
 .stage.paintity-active #canvas,.stage.paintity-active #particleCanvas{visibility:hidden}
 #paintityControls input[type=range]{width:100%}
+#paintityCanvas.liquid-preview{cursor:crosshair;touch-action:none}
+#liquidPattern{width:100%;color:inherit;background:#23252c;border:1px solid #45464e;border-radius:7px;padding:8px}

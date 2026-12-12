@@ -34,6 +34,7 @@
           <button class="brush" data-brush="eroded"><strong>Eroded Identity</strong><span>Dissolve color into grain and ink</span></button>
           <button class="brush" data-brush="paintity"><strong>Paintity</strong><span>Animate a photograph as flowing brushstrokes</span></button>
           <button class="brush" data-brush="turbulent-ink"><strong>Turbulent Ink</strong><span>Flowing gold and navy texture</span></button>
+          <button class="brush" data-brush="liquid-displacement"><strong>Liquid Displacement</strong><span>Refract a photo through ripples and liquid glass</span></button>
         </div>
         <div id="brushControls">
         <div class="divider"></div>
@@ -74,11 +75,35 @@
         <div id="paintityControls" hidden>
           <div id="paintityBrushControls"><label class="slider-label" for="paintityBrush">Brush size</label>
           <input id="paintityBrush" type="range" min="3" max="14" value="7"></div>
+          <div id="liquidControls" hidden>
+            <label class="slider-label" for="liquidPattern">Pattern</label>
+            <select id="liquidPattern">
+              <option value="1">Concentric ripples</option><option value="2">Liquid glass</option><option value="3">Directional smear</option>
+              <optgroup label="Premade displacement maps">
+                <option value="rings" selected>Water rings</option>
+                <option value="rippled-glass">Rippled glass</option>
+                <option value="water-streaks">Vertical water streaks</option>
+                <option value="bubbles">Bubble clusters</option>
+                <option value="surface-reflection">Surface reflection</option>
+              </optgroup>
+              <option value="4" disabled>Custom map</option>
+            </select>
+            <div class="fracture-actions"><button id="saveLiquidMap" type="button" class="button">Save map PNG</button></div>
+            <label class="slider-label" for="liquidMap">Upload displacement map</label>
+            <input id="liquidMap" type="file" accept="image/png,image/jpeg,image/webp">
+            <p class="fracture-status">Black and white shift pixels in opposite directions. Mid-gray keeps them in place.</p>
+            <label id="liquidMapModeLabel" hidden>Map interpretation
+              <select id="liquidMapMode"><option value="brightness">Brightness</option><option value="height">Surface height</option></select>
+            </label>
+            <label class="slider-label" for="liquidStrength">Displacement strength</label>
+            <input id="liquidStrength" type="range" min="0" max="100" value="54">
+          </div>
           <label class="slider-label" for="paintityMotion">Motion</label>
           <input id="paintityMotion" type="range" min="0" max="100" value="55">
           <div class="fracture-actions">
             <button id="paintityPlay" class="button" disabled>Pause animation</button>
             <button id="paintityGif" class="button" disabled>Export GIF</button>
+            <button id="paintityVideo" class="button" disabled>Export video</button>
           </div>
           <p id="paintityStatus" class="fracture-status" role="status"></p>
         </div>

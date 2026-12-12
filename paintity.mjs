@@ -1,14 +1,30 @@
 import { TurbulentInk } from './turbulent-ink.mjs';
+import { liquidMap } from './liquid-maps.mjs';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), base = $('canvas'), canvas = $('paintityCanvas');
 const panel = $('paintityControls'), play = $('paintityPlay'), gif = $('paintityGif');
+const videoExport = $('paintityVideo'), mapInput = $('liquidMap'), pattern = $('liquidPattern');
 const sample = document.createElement('canvas');
 const reader = sample.getContext('2d', { willReadFrequently: true });
 const preview = canvas.getContext('2d');
 const duration = 4;
 let source, active = false, playing = true, exporting = false;
 let effect, ink;
+let liquidCenter = {x:.5,y:.5};
+let customMap, mapLoad = 0;
+const isDisplacement = style => style === 'liquid-displacement';
+const isPremadeMap = () => Number.isNaN(Number(pattern.value));
+const displacementOptions = () => {
+  const premade = isPremadeMap();
+  return {
+    ...liquidCenter,
+    pattern: premade ? 4 : Number(pattern.value),
+    map: premade ? liquidMap(pattern.value) : customMap,
+    heightMap: premade || $('liquidMapMode').value === 'height',
+    strength: Number($('liquidStrength').value) / 100
+  };
+};
 let strokes = [], time = 0, epoch = 0, frame = 0, lastDraw = 0;
 
 function fit() {
@@ -26,7 +42,7 @@ function prepare() {
   const width = sample.width = canvas.width = Math.max(1, Math.round(source.width * scale));
   const height = sample.height = canvas.height = Math.max(1, Math.round(source.height * scale));
   reader.drawImage(source, 0, 0, width, height);
-  if (effect === 'turbulent-ink') {
+  if (effect === 'turbulent-ink' || isDisplacement(effect)) {
     ink ??= new TurbulentInk();
     ink.source = null;
     return;
@@ -63,10 +79,10 @@ function prepare() {
   }
 }
 
-function render(context, seconds, motion, marks = strokes, underpainting = sample, style = effect) {
+function render(context, seconds, motion, marks = strokes, underpainting = sample, style = effect, displacement) {
   const phase = seconds / duration * Math.PI * 2;
-  if (style === 'turbulent-ink') {
-    ink.render(context, underpainting, phase, motion);
+  if (style === 'turbulent-ink' || isDisplacement(style)) {
+    ink.render(context, underpainting, phase, motion, isDisplacement(style) ? displacement ?? displacementOptions() : undefined);
     return;
   }
   const { width, height } = underpainting;
@@ -107,6 +123,7 @@ function sync() {
   canvas.hidden = !active || !source;
   play.disabled = !source;
   gif.disabled = !source || exporting;
+  videoExport.disabled = !source || exporting;
   if (!active || !source) return;
   fit();
   draw();
@@ -115,12 +132,17 @@ function sync() {
 }
 for (const button of document.querySelectorAll('[data-brush]')) button.addEventListener('click', () => {
   const selected = button.dataset.brush;
-  const next = selected === 'paintity' || selected === 'turbulent-ink';
+  const next = selected === 'paintity' || selected === 'turbulent-ink' || isDisplacement(selected);
   if (effect === selected || (!active && !next)) return;
   effect = selected;
   active = next;
   $('paintityBrushControls').hidden = selected !== 'paintity';
-  canvas.setAttribute('aria-label', selected === 'turbulent-ink' ? 'Animated Turbulent Ink preview' : 'Animated Paintity preview');
+  const liquid = isDisplacement(selected);
+  $('liquidControls').hidden = !liquid;
+  canvas.classList.toggle('liquid-preview', liquid);
+  canvas.tabIndex = liquid ? 0 : -1;
+  canvas.setAttribute('aria-label', liquid ? 'Liquid Displacement preview. Drag or use arrow keys to position the effect.' :
+    selected === 'turbulent-ink' ? 'Animated Turbulent Ink preview' : 'Animated Paintity preview');
   panel.hidden = !active;
   stage.classList.toggle('paintity-active', active);
   $('brushControls').hidden = active || stage.matches('.fractured-active, .eroded-active');
@@ -129,12 +151,75 @@ for (const button of document.querySelectorAll('[data-brush]')) button.addEventL
 });
 window.addEventListener('photo-flow:image-loaded', event => {
   source = event.detail.source;
+  liquidCenter = {x:.5,y:.5};
   time = 0;
   if (active) prepare();
   sync();
 });
 $('paintityBrush').oninput = () => { if (source) { prepare(); draw(); } };
 $('paintityMotion').oninput = draw;
+function updateLiquidPattern() {
+  $('saveLiquidMap').disabled = !isPremadeMap();
+  $('liquidMapModeLabel').hidden = pattern.value !== '4';
+  draw();
+}
+pattern.oninput = updateLiquidPattern;
+$('liquidStrength').oninput = $('liquidMapMode').oninput = draw;
+$('saveLiquidMap').onclick = () => {
+  if (!isPremadeMap()) return;
+  const name = pattern.value;
+  liquidMap(name).toBlob(blob => { if (blob) download(blob, 'png', 'map-' + name); }, 'image/png');
+};
+mapInput.onchange = async () => {
+  const file = mapInput.files[0];
+  if (!file) return;
+  mapInput.value = '';
+  const load = ++mapLoad;
+  const status = $('paintityStatus');
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    if (load !== mapLoad) return;
+    const map = document.createElement('canvas');
+    const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+    map.width = Math.max(1, Math.round(bitmap.width * scale));
+    map.height = Math.max(1, Math.round(bitmap.height * scale));
+    map.getContext('2d').drawImage(bitmap, 0, 0, map.width, map.height);
+    customMap = map;
+    pattern.querySelector('[value="4"]').disabled = false;
+    pattern.value = '4';
+    liquidCenter = {x:.5,y:.5};
+    status.textContent = 'Loaded displacement map ' + file.name;
+    updateLiquidPattern();
+  } catch {
+    if (load === mapLoad) status.textContent = 'Could not read that map. Choose a PNG, JPEG or WebP image.';
+  } finally {
+    bitmap?.close();
+  }
+};
+function moveLiquid(x, y) {
+  liquidCenter = {x:Math.max(0,Math.min(1,x)), y:Math.max(0,Math.min(1,y))};
+  draw();
+}
+function moveLiquidPointer(event) {
+  const rect = canvas.getBoundingClientRect();
+  moveLiquid((event.clientX-rect.left)/rect.width, 1-(event.clientY-rect.top)/rect.height);
+}
+canvas.addEventListener('pointerdown', event => {
+  if (!isDisplacement(effect) || event.button !== 0) return;
+  canvas.setPointerCapture(event.pointerId);
+  moveLiquidPointer(event);
+});
+canvas.addEventListener('pointermove', event => {
+  if (isDisplacement(effect) && canvas.hasPointerCapture(event.pointerId)) moveLiquidPointer(event);
+});
+canvas.addEventListener('keydown', event => {
+  const offsets = {ArrowLeft:[-.025,0], ArrowRight:[.025,0], ArrowUp:[0,.025], ArrowDown:[0,-.025]};
+  const offset = offsets[event.key];
+  if (!isDisplacement(effect) || !offset) return;
+  event.preventDefault();
+  moveLiquid(liquidCenter.x+offset[0], liquidCenter.y+offset[1]);
+});
 play.onclick = () => {
   playing = !playing;
   play.textContent = playing ? 'Pause animation' : 'Play animation';
@@ -154,18 +239,52 @@ window.PhotoFlowPaintityImage = {
     if (source && active) canvas.toBlob(blob => { if (blob) download(blob, 'png', style); }, 'image/png');
   }
 };
-gif.onclick = async () => {
+async function exportLoop(asVideo) {
   if (!source || !active || exporting) return;
-  exporting = gif.disabled = true;
+  exporting = gif.disabled = videoExport.disabled = true;
   const status = $('paintityStatus');
   const marks = strokes, movement = motion();
   const style = effect;
+  const displacement = isDisplacement(style) ? displacementOptions() : undefined;
   const underpainting = document.createElement('canvas');
   underpainting.width = sample.width;
   underpainting.height = sample.height;
   underpainting.getContext('2d').drawImage(sample, 0, 0);
-  status.textContent = 'Encoding GIF…';
+  status.textContent = asVideo ? 'Preparing video…' : 'Encoding GIF…';
+  let video;
   try {
+    if (asVideo) {
+      const { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, CanvasSource, canEncodeVideo } =
+        await import('./node_modules/mediabunny/dist/bundles/mediabunny.mjs');
+      const width = Math.max(2, Math.floor(underpainting.width/2)*2);
+      const height = Math.max(2, Math.floor(underpainting.height/2)*2);
+      const frameRate = 24;
+      const options = {width,height,frameRate};
+      const mp4 = await canEncodeVideo('avc', options);
+      if (!mp4 && !await canEncodeVideo('vp9', options)) throw new Error('This browser cannot encode MP4 or WebM.');
+      const output = new OffscreenCanvas(width,height);
+      const context = output.getContext('2d', {alpha:false});
+      const target = new BufferTarget();
+      video = new Output({format:mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(),target});
+      const track = new CanvasSource(output,{codec:mp4 ? 'avc' : 'vp9',bitrate:3_000_000,keyFrameInterval:1});
+      video.addVideoTrack(track,{frameRate});
+      await video.start();
+      const count = duration*frameRate;
+      for (let i=0;i<count;i++) {
+        const time = i/frameRate;
+        render(context,time,movement,marks,underpainting,style,displacement);
+        await track.add(time,1/frameRate);
+        if (i%4===0) {
+          status.textContent = `Encoding video… ${Math.round((i+1)/count*100)}%`;
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
+      }
+      await video.finalize();
+      if (!target.buffer) throw new Error('The video encoder produced no data.');
+      download(new Blob([target.buffer],{type:mp4 ? 'video/mp4' : 'video/webm'}),mp4 ? 'mp4' : 'webm',style);
+      status.textContent = mp4 ? 'MP4 saved.' : 'WebM saved.';
+      return;
+    }
     const { GIFEncoder, quantize, applyPalette } = await import('./node_modules/gifenc/dist/gifenc.esm.js');
     const output = document.createElement('canvas');
     const scale = Math.min(1, 480 / Math.max(underpainting.width, underpainting.height));
@@ -174,13 +293,13 @@ gif.onclick = async () => {
     const context = output.getContext('2d', { alpha: false, willReadFrequently: true });
     const encoder = GIFEncoder();
     const delay = 80, count = duration * 1000 / delay;
-    if (style === 'turbulent-ink') render(context, 0, movement, marks, underpainting, style);
-    const palettePixels = style === 'turbulent-ink'
+    if (style !== 'paintity') render(context, 0, movement, marks, underpainting, style, displacement);
+    const palettePixels = style !== 'paintity'
       ? context.getImageData(0, 0, width, height).data
       : underpainting.getContext('2d').getImageData(0, 0, underpainting.width, underpainting.height).data;
     const palette = quantize(palettePixels, 256);
     for (let i = 0; i < count; i++) {
-      render(context, i*delay/1000, movement, marks, underpainting, style);
+      render(context, i*delay/1000, movement, marks, underpainting, style, displacement);
       const pixels = context.getImageData(0, 0, width, height).data;
       encoder.writeFrame(applyPalette(pixels, palette), width, height, i ? {delay} : {palette, delay, repeat:0});
       if (i%4===0) {
@@ -192,9 +311,12 @@ gif.onclick = async () => {
     download(new Blob([encoder.bytes()], {type:'image/gif'}), 'gif', style);
     status.textContent = 'GIF saved.';
   } catch (error) {
-    status.textContent = 'Could not export GIF. ' + error.message;
+    if (video && !['finalized','canceled'].includes(video.state)) await video.cancel().catch(()=>{});
+    status.textContent = `Could not export ${asVideo ? 'video' : 'GIF'}. ` + error.message;
   } finally {
     exporting = false;
-    gif.disabled = !source;
+    gif.disabled = videoExport.disabled = !source;
   }
-};
+}
+gif.onclick = () => exportLoop(false);
+videoExport.onclick = () => exportLoop(true);
