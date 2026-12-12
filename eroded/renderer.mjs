@@ -42,13 +42,13 @@ void main(){
   }
   // Irregular patches of the photographed subject are loosened into moving pigment.
   float regional=smoothstep(.27-.16*coverage,.62+.04*softness,broad*.49+medium*.51);
-  float damage=clamp(strength*subject*(.3+regional*.9)*feature*(.8+.2*fine)*1.4,0.,1.);
+  float damage=clamp(strength*subject*smoothstep(.18,.85,regional+fine*.18)*feature,0.,1.);
   float swirl=noise(p*vec2(3.8,4.5)+orbit*.74+seed*.043)-.5;
   vec2 direction=normalize(vec2(1.,smearDirection*.38-melt*.2));
   vec2 flow=vec2((broad-.5)*.2+(medium-.5)*.14+swirl*.05*smearTurbulence,
                  (medium-.5)*.09+(fine-.5)*.018*melt);
   flow+=direction*(broad-.5)*.09*edgeDrag;
-  flow*=damage*smearAmount;
+  flow*=damage*smearAmount*(.4+.6*regional);
   float grainSize=mix(1.55,2.7,1.-noiseScale);
   vec3 imageColor=shuffledGrains(uv,flow,damage,original,grainSize);
   // Soft residual photographic material follows the same flow, without horizontal slabs.

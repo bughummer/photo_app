@@ -88,20 +88,14 @@ void main(){
   float veins=pow(1.-abs(2.*fract(folds*4.7)-1.),6.);
   float clouds=smoothstep(.34,.73,field(p*3.+q*.19));
   float wisps=smoothstep(.16,.79,clouds*.84+veins*.42);
-  vec3 navy=mix(vec3(.018,.034,.073),vec3(.09,.135,.22),field(q*1.4));
-  vec3 gold=mix(vec3(.51,.23,.037),vec3(1.,.76,.29),wisps);
-  vec3 background=mix(navy,gold,wisps);
-  background+=vec3(.17,.12,.055)*veins*clouds;
-
   vec2 drift=swirl(p*11.+shift*1.9)/shape;
   vec2 fringe=swirl(p*28.-shift)/shape;
   vec4 original=texture2D(photo,uvImage);
   vec4 warped=texture2D(photo,uvImage+(drift*.16+fringe*.09)*motion);
-  vec3 imageColor=mix(original.rgb,warped.rgb,.62);
-  float brightness=dot(imageColor,vec3(.21,.72,.07));
-  float inkAmount=(.13+.34*wisps)*(1.-.6*brightness);
-  vec3 painted=mix(imageColor,background,inkAmount);
-  gl_FragColor=vec4(mix(background,painted,original.a),1.);
+  vec3 pigment=mix(original.rgb,warped.rgb,.25+.65*wisps);
+  float bleed=veins*clouds;
+  pigment=mix(pigment,pigment*pigment,.55*bleed);
+  gl_FragColor=vec4(pigment,original.a);
 }`;
 
 export class TurbulentInk {

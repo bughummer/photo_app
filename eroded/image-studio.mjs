@@ -94,7 +94,11 @@ async function exportStill() {
   const renderer = new ErodedRenderer(output,output.width,output.height);
   try {
     renderer.render(source,frozenTime,controls.get());
-    const blob = await new Promise(resolve => output.toBlob(resolve,'image/png'));
+    const blob = await new Promise(resolve => {
+      const frame = PhotoProtection.composite(output, PhotoProtection.snapshot());
+      if (frame === output) output.toBlob(resolve,'image/png');
+      else frame.convertToBlob().then(resolve, () => resolve(null));
+    });
     if (!blob) throw new Error('Could not create a PNG.');
     download(blob,'photo-flow-eroded-identity.png');
     say('Saved Eroded Identity frame.');
@@ -120,7 +124,10 @@ exportAnimation.addEventListener('click',async () => {
     renderer = new ErodedRenderer(offscreen,width,height);
     target = new BufferTarget();
     output = new Output({ format,target });
-    const track = new CanvasSource(offscreen,{ codec,bitrate:3_000_000,keyFrameInterval:1 });
+    const protection = PhotoProtection.snapshot();
+    const frame = protection ? new OffscreenCanvas(width,height) : offscreen;
+    const ctx = protection && frame.getContext('2d');
+    const track = new CanvasSource(frame,{ codec,bitrate:3_000_000,keyFrameInterval:1 });
     output.addVideoTrack(track);
     await output.start();
     const length = params.duration/params.speed;
@@ -128,6 +135,11 @@ exportAnimation.addEventListener('click',async () => {
     for (let i = 0; i < count; i++) {
       const t = i/30;
       renderer.render(source,t,params);
+      if (ctx) {
+        ctx.clearRect(0,0,width,height);
+        ctx.drawImage(offscreen,0,0);
+        PhotoProtection.apply(ctx, protection);
+      }
       await track.add(t,Math.min(1/30,length-t));
       if (i%5===0 || i===count-1) {
         say(`Exporting animation… ${Math.round((i+1)/count*100)}%`);

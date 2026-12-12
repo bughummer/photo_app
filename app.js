@@ -95,6 +95,8 @@
     state.dirty = false;
   }
   function stroke(point, delta, power = 1) {
+    // These brushes only deposit color on the particle canvas.
+    if (['particle', 'fragment', 'pointcloud'].includes(state.brush)) return;
     const next = 1 - active;
     bindTarget(textures[next]);
     gl.useProgram(effectProgram);
@@ -140,6 +142,7 @@
     particleCanvas.style.top = `${bounds.top - stageBounds.top}px`;
     particleCanvas.style.width = `${bounds.width}px`;
     particleCanvas.style.height = `${bounds.height}px`;
+    for (const key of ['left','top','width','height']) $('protection').style[key] = particleCanvas.style[key];
   }
   new ResizeObserver(fitCanvas).observe(stage);
   async function loadImage(file) {
@@ -169,7 +172,7 @@
       fitCanvas();
       draw();
       setButtons();
-      window.dispatchEvent(new CustomEvent('photo-flow:image-loaded', { detail: { source: imageCanvas } }));
+      window.dispatchEvent(new CustomEvent('photo-flow:image-loaded', { detail: { source: imageCanvas, pixels: particles.image.data } }));
     } catch (error) { alert(`Could not open this image: ${error.message}`); }
   }
   function applyBrushMask(brushCanvas, image, mode, label) {
@@ -332,7 +335,7 @@
     const delta = { x: point.x - state.pointer.x, y: point.y - state.pointer.y };
     const distance = Math.hypot(delta.x, delta.y);
     if (distance > 0.01) state.direction = { x: delta.x / distance, y: delta.y / distance };
-    const steps = Math.max(1, Math.ceil(distance / Math.max(8, state.size * 0.18)));
+    const steps = Math.max(1, Math.ceil(distance / Math.max(1, brushRadius() * 0.36)));
     for (let i = 1; i <= steps; i++) {
       const sample = { x: state.pointer.x + delta.x * i / steps, y: state.pointer.y + delta.y * i / steps };
       const stepDelta = { x: delta.x / steps, y: delta.y / steps };
@@ -470,6 +473,8 @@
     const context = output.getContext('2d');
     context.drawImage(canvas, 0, 0);
     context.drawImage(particleCanvas, 0, 0);
+    const protectedLayer = PhotoProtection.snapshot();
+    PhotoProtection.apply(context, protectedLayer);
     output.toBlob(blob => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');

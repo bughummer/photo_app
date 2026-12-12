@@ -63,11 +63,6 @@
         path(ctx, '#61d9e9', 1, [[4, 18], [23, 18], [23, 20], [58, 20]]);
         path(ctx, '#fa6c8b', 1, [[11, 34], [42, 34], [42, 32], [62, 32]]);
       }
-      if (mode === 'fragment') {
-        ctx.strokeStyle = '#a9d6d0'; ctx.lineWidth = 0.7;
-        ctx.strokeRect(10, 9, 42, 37);
-        path(ctx, '#a9d6d0', 0.7, [[21, 9], [21, 46]]);
-      }
     } else if (mode === 'paint' || mode === 'dissolve') {
       for (let i = 0; i < 6; i++) {
         const y = 15 + i * 6;
@@ -102,8 +97,6 @@
         ctx.bezierCurveTo(2 + i * 8, 32, 46 - i * 3, 20, 27 + i * 4, 2); ctx.stroke();
       }
     } else if (mode === 'pointcloud') {
-      ctx.fillStyle = '#102c38';
-      ctx.fillRect(6, 5, 52, 45);
       for (let y = 7; y < 49; y += 3) {
         for (let x = 8; x < 57; x += 3) {
           const head = Math.hypot((x - 30) / 10, (y - 21) / 12) < 1;
@@ -111,8 +104,8 @@
           if (!head && !body && (x * 7 + y * 3) % 11 > 1) continue;
           ctx.fillStyle = head ? '#e7b18e' : body ? '#80c5cf' : '#c7f2df';
           ctx.globalAlpha = 0.45 + ((x + y) % 5) * 0.1;
-          const depth = (x * 3 + y) % 3;
-          ctx.fillRect(x + depth, y - depth, 1 + depth * 0.45, 1 + depth * 0.45);
+          const depth = (x * 3 + y) % 5;
+          ctx.beginPath(); ctx.arc(x + depth, y - depth, .6 + depth * .22, 0, Math.PI * 2); ctx.fill();
         }
       }
     } else if (mode === 'fractured') {

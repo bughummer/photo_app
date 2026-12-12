@@ -16,3 +16,17 @@
 #paintityControls input[type=range]{width:100%}
 #paintityCanvas.liquid-preview{cursor:crosshair;touch-action:none}
 #liquidPattern{width:100%;color:inherit;background:#23252c;border:1px solid #45464e;border-radius:7px;padding:8px}
+#protection{position:absolute;z-index:6;pointer-events:none;box-shadow:none;max-width:none;max-height:none}
+#maskBar,#maskTools:not([hidden]),#maskTools label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#maskBar{position:absolute;z-index:7;top:8px;left:12px;right:12px;pointer-events:none}
+#maskBar>*{pointer-events:auto}
+#maskTools{background:#191b22;padding:4px 10px;border-radius:10px;font-size:13px}
+#maskTools input[type=range]{width:100px;margin:0}
+#maskTools input[type=checkbox]{appearance:auto;display:inline;position:static;opacity:1;width:16px;height:16px}
+#maskBar .button{padding:6px 10px}
+#stage > canvas:not(#protection){
+  mask-image:linear-gradient(black,black),var(--protected-cutout,none);
+  mask-size:100% 100%;
+  mask-composite:subtract;
+}
+#cursor{z-index:7}

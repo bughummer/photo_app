@@ -113,20 +113,13 @@ globalThis.PhotoFlowEffects = Object.freeze({
         vec4 base = texture(uImage, clamp(p / uResolution, vec2(0.0), vec2(1.0)));
         fragColor = vec4(mix(base.rgb, mix(carried, soft, 0.35), density), base.a);
         return;
-      } else if (uMode == 7 || uMode == 8) {
-        vec4 base = texture(uImage, clamp(p / uResolution, vec2(0.0), vec2(1.0)));
-        float textureBreak = noise(p * 0.08 + uStrokeSeed * 0.17);
-        float fade = uMode == 7 ? 0.34 : 0.7;
-        float veil = smoothstep(0.04, 0.5, falloff + (textureBreak - 0.5) * 0.1);
-        fragColor = vec4(base.rgb * (1.0 - veil * uStrength * fade), base.a);
-        return;
       } else if (uMode == 9) {
         vec2 axis = normalize(uDirection);
         vec2 side = vec2(-axis.y, axis.x);
         float grain = noise(vec2(dot(p, side) * 0.065, dot(p, axis) * 0.011) + uStrokeSeed * 0.13);
         float ribbon = smoothstep(0.18, 0.85, grain);
         float distance = (uRadius * 0.32 + length(uDelta) * 2.5) * uStrength * falloff;
-        vec2 shift = side * (grain - 0.5) * uRadius * 0.045 * falloff;
+        vec2 shift = side * (grain - 0.5) * uRadius * 0.105 * falloff;
         vec3 trail = vec3(0.0);
         for (int i = 0; i < 4; i++) {
           float t = float(i) / 3.0;
@@ -134,12 +127,12 @@ globalThis.PhotoFlowEffects = Object.freeze({
           trail += texture(uStrokeImage, clamp(samplePoint / uResolution, vec2(0.0), vec2(1.0))).rgb / 4.0;
         }
         vec2 sourcePoint = p - axis * distance + shift;
-        vec2 fringe = side * (1.5 + uRadius * 0.012) * uStrength * falloff;
+        vec2 fringe = side * (0.5 + uRadius * 0.006) * uStrength * falloff;
         vec3 sharp = texture(uStrokeImage, clamp(sourcePoint / uResolution, vec2(0.0), vec2(1.0))).rgb;
         sharp.r = texture(uStrokeImage, clamp((sourcePoint + fringe) / uResolution, vec2(0.0), vec2(1.0))).r;
         sharp.b = texture(uStrokeImage, clamp((sourcePoint - fringe) / uResolution, vec2(0.0), vec2(1.0))).b;
         vec4 base = texture(uImage, clamp(p / uResolution, vec2(0.0), vec2(1.0)));
-        float veil = falloff * uStrength * (0.45 + ribbon * 0.35);
+        float veil = falloff * uStrength * (0.12 + ribbon * 0.48);
         vec3 color = mix(base.rgb, mix(trail, sharp, 0.32), veil);
         if (uGlow == 1) {
           vec3 lightA = texture(uStrokeImage, clamp((sourcePoint + side * 4.0) / uResolution, vec2(0.0), vec2(1.0))).rgb;
@@ -161,7 +154,7 @@ globalThis.PhotoFlowEffects = Object.freeze({
         vec2 dragged = p - axis * (uRadius * 0.1 + length(uDelta) * 1.2) * falloff * uStrength;
         vec4 base = texture(uImage, clamp(p / uResolution, vec2(0.0), vec2(1.0)));
         vec3 carried = texture(uStrokeImage, clamp(dragged / uResolution, vec2(0.0), vec2(1.0))).rgb;
-        fragColor = vec4(mix(base.rgb, carried * (1.0 - broken * 0.28), veil), base.a);
+        fragColor = vec4(mix(base.rgb, carried, veil), base.a);
         return;
       } else if (uMode == 11) {
         float cellSize = mix(4.0, 12.0, clamp(uRadius / 200.0, 0.0, 1.0));
@@ -173,13 +166,13 @@ globalThis.PhotoFlowEffects = Object.freeze({
         float shift = (hash(vec2(strip * 0.37, uStrokeSeed * 3.9)) - 0.5) * uRadius * 0.75;
         shift *= step(0.48, line) * (0.3 + block * 0.7);
         vec2 samplePoint = floor((p - vec2(shift, block * cellSize * 0.9)) / cellSize) * cellSize + cellSize * 0.5;
-        vec2 uv = clamp(samplePoint / uResolution, vec2(0.0), vec2(1.0));
-        vec3 color = texture(uStrokeImage, uv).rgb;
-        float split = cellSize * (0.35 + block * 0.55) * uStrength;
+        samplePoint = mix(p, samplePoint, max(block, step(0.48, line)));
+        vec3 color = texture(uStrokeImage, samplePoint / uResolution).rgb;
+        float split = cellSize * (0.06 + block * 0.85) * uStrength;
         color.r = texture(uStrokeImage, clamp((samplePoint + vec2(split, 0.0)) / uResolution, vec2(0.0), vec2(1.0))).r;
         color.b = texture(uStrokeImage, clamp((samplePoint - vec2(split, 0.0)) / uResolution, vec2(0.0), vec2(1.0))).b;
         float gap = step(0.86, burst) * step(0.56, line);
-        color *= 1.0 - gap * 0.75;
+        color *= 1.0 - gap * 0.32;
         float accent = step(0.91, hash(cell + uStrokeSeed * 8.1)) * block;
         color = mix(color, vec3(0.25, 0.92, 0.9), accent * 0.28);
         vec4 base = texture(uImage, clamp(p / uResolution, vec2(0.0), vec2(1.0)));
@@ -204,11 +197,6 @@ globalThis.PhotoFlowEffects = Object.freeze({
         float seam = smoothstep(paneWidth * 0.5 - 2.0, paneWidth * 0.5, abs(localX));
         vec3 glass = reflected.rgb * (1.0 - seam * 0.085);
         fragColor = vec4(mix(base.rgb, glass, clamp(falloff * uStrength * 1.35, 0.0, 1.0)), base.a);
-        return;
-      } else if (uMode == 13) {
-        vec4 base = texture(uImage, clamp(p / uResolution, vec2(0.0), vec2(1.0)));
-        float veil = clamp(falloff * uStrength * 1.25, 0.0, 0.92);
-        fragColor = vec4(base.rgb * (1.0 - veil), base.a);
         return;
       }
       fragColor = texture(uImage, clamp(source / uResolution, vec2(0.0), vec2(1.0)));

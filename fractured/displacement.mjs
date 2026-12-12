@@ -13,12 +13,12 @@ vec2 waterFlow(vec2 uv) {
   float large=valueNoise(p*2.7+orbit*.65+uSeed*.017);
   float medium=valueNoise(p*detail-orbit*.9+large*1.8+uSeed*.031);
   float fine=valueNoise(p*detail*2.3+orbit*1.4+uSeed*.043);
-  float stream=p.x*2.2+p.y*.64+large*.48;
-  float ribbon=sin(stream*6.283+medium*3.2+orbit.x*.8);
+  float stream=p.x*mix(3.,12.,uCrackThickness)+p.y*.14+large*.16;
+  float ribbon=sin(stream*6.283+medium*.85+orbit.x*.8);
   float ripple=sin((p.y+medium*.11)*31.0-orbit.y*1.4+large*2.0);
   float strength=1.85*uRefraction*uDistortion*(.48+.52*uPulse);
-  vec2 bend=vec2((medium-.5)*.05+(fine-.5)*.018+ribbon*.015,
-                 (large-.5)*.038+(medium-.5)*.02+ripple*.009);
+  vec2 bend=vec2((medium-.5)*.015+(fine-.5)*.005+ribbon*.021,
+                 (large-.5)*.014+(medium-.5)*.008+ripple*.003);
   bend+=vec2(ribbon*ripple*.006,-ribbon*.009)*uFragmentDisplacement;
   return bend*strength;
 }

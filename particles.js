@@ -7,7 +7,7 @@ class ParticleLayer {
     this.paintMarks = [];
     this.cloudPoints = [];
     this.grid = null;
-    this.gridVisible = true;
+    this.gridVisible = false;
     this.image = null;
     this.source = null;
     this.ink = document.createElement('canvas');
@@ -74,7 +74,7 @@ class ParticleLayer {
     const dy = -delta.y;
     const dragAngle = Math.atan2(dy, dx);
     const speed = Math.min(8, Math.hypot(dx, dy));
-    const count = Math.round(150 + strength * 200);
+    const count = Math.round(54 + strength * 100);
     const mask = brushMask?.data;
     for (let attempt = 0, added = 0; attempt < count * 4 && added < count; attempt++) {
       const angle = Math.random() * Math.PI * 2;
@@ -107,9 +107,9 @@ class ParticleLayer {
       this.particles.push({
         x, y, vx: Math.cos(heading) * velocity, vy: Math.sin(heading) * velocity,
         angle: heading + (Math.random() - 0.5) * 0.8,
-        length: 5 + Math.random() * (16 + radius * 0.09),
-        width: 0.4 + Math.random() * 1.2,
-        bend: (Math.random() - 0.5) * 5,
+        length: radius * .065 * Math.random() ** 3,
+        width: Math.max(.65, radius * (.012 + .075 * Math.random() ** 3)),
+        bend: 0,
         opacity: (0.4 + Math.random() * 0.55) * strength,
         r: Math.min(255, r * 1.3), g: Math.min(255, g * 1.3), b: Math.min(255, b * 1.3), energy: 1, kind: 'fiber'
       });
@@ -145,25 +145,25 @@ class ParticleLayer {
       const pixel = (Math.floor(sy) * this.canvas.width + Math.floor(sx)) * 4;
       const luminosity = (this.image.data[pixel] + this.image.data[pixel + 1] + this.image.data[pixel + 2]) / 765;
       if (this.image.data[pixel + 3] < 30 || Math.random() > 0.3 + luminosity * 0.7) continue;
-      const size = Math.max(5, Math.min(44, 6 + Math.random() * 18 + radius * 0.035));
+      const size = Math.max(1, radius * (.035 + .20 * Math.random() ** 2));
       const motionX = dx * 1.8 + offsetX * 0.2;
       const motionY = dy * 1.8 + offsetY * 0.2;
       this.fragments.push({
         sx: Math.max(0, Math.min(this.canvas.width - size, sx - size / 2)),
         sy: Math.max(0, Math.min(this.canvas.height - size, sy - size / 2)),
-        size, x: sx + motionX * strength, y: sy + motionY * strength,
+        size, cut: Math.random(), x: sx + motionX * strength, y: sy + motionY * strength,
         angle: (Math.random() - 0.5) * 0.6, vx: motionX * 0.06, vy: motionY * 0.06,
         opacity: 0.5 + Math.random() * 0.5, energy: 1
       });
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 2; i++) {
         const dustAngle = Math.random() * Math.PI * 2;
         const dustSpeed = 0.5 + Math.random() * 2.5;
         this.particles.push({
           x: sx + motionX * strength + (Math.random() - 0.5) * size * 2,
           y: sy + motionY * strength + (Math.random() - 0.5) * size * 2,
           vx: Math.cos(dustAngle) * dustSpeed, vy: Math.sin(dustAngle) * dustSpeed,
-          width: 0.5 + Math.random() * 1.7, opacity: 0.3 + Math.random() * 0.65,
-          r: 220 + Math.random() * 35, g: 145 + Math.random() * 75, b: 70 + Math.random() * 70,
+          width: radius * (.005 + Math.random() * .012), opacity: 0.3 + Math.random() * 0.65,
+          r: this.image.data[pixel], g: this.image.data[pixel+1], b: this.image.data[pixel+2],
           energy: 1, kind: 'dust'
         });
       }
@@ -184,7 +184,7 @@ class ParticleLayer {
     const axis = Math.atan2(dy, dx);
     const centerY = this.canvas.height - point.y;
     const mask = brushMask?.data;
-    const count = Math.round(22 + strength * 32);
+    const count = Math.round(10 + strength * 18);
     for (let attempt = 0, added = 0; attempt < count * 4 && added < count; attempt++) {
       const side = (Math.random() - 0.5) * radius * 1.6;
       const along = (Math.random() - 0.5) * radius * 0.55;
@@ -210,8 +210,8 @@ class ParticleLayer {
         x: sourceX + dx * 0.7 * strength, y: sourceY + dy * 0.7 * strength,
         vx: dx * 0.045, vy: dy * 0.045,
         angle: axis + (Math.random() - 0.5) * 0.22,
-        length, width: 0.55 + Math.random() * 1.7,
-        bend: (Math.random() - 0.5) * 8,
+        length, width: Math.max(.6, radius * (.009 + Math.random() * .024)),
+        bend: radius * .16 * Math.sin(side / radius * 4 + axis),
         opacity: (0.18 + Math.random() * 0.42) * strength,
         r: glow ? Math.min(255, r * 1.14 + 16) : r,
         g: glow ? Math.min(255, g * 1.07 + 8) : g,
@@ -256,8 +256,8 @@ class ParticleLayer {
       const lum = (r * 0.2126 + g * 0.7152 + b * 0.0722) / 255;
       if (Math.random() > 0.5 + lum * 0.5) continue;
       const direction = dragAngle + (Math.random() - 0.5) * 1.5;
-      const length = Math.max(7, radius * (0.17 + Math.random() * 0.45) * (0.65 + strength * 0.85));
-      const width = Math.max(2, radius * (0.045 + Math.random() * 0.095) * (0.5 + strength * 0.8));
+      const length = Math.max(7, radius * (0.09 + Math.random() ** 2 * 0.69) * (0.65 + strength * 0.85));
+      const width = Math.max(2, radius * (0.025 + Math.random() ** 2 * 0.21) * (0.5 + strength * 0.8));
       const lift = Math.min(radius * 0.5, speed * 2.7) * strength;
       this.paintMarks.push({
         x: sx + Math.cos(direction) * lift, y: sy + Math.sin(direction) * lift,
@@ -318,7 +318,7 @@ class ParticleLayer {
         x: sx + liftX, y: sy + liftY,
         vx: dx * 0.06 * depth + Math.cos(angle) * 0.45 * depth * strength,
         vy: dy * 0.06 * depth + Math.sin(angle) * 0.45 * depth * strength,
-        size: 0.7 + depth * 1.8 + strength * 0.35,
+        size: Math.max(.8, radius * (.013 + depth ** 2 * .068)),
         opacity: 0.52 + depth * 0.38,
         r: Math.min(255, r * 1.12 + 9),
         g: Math.min(255, g * 1.12 + 9),
@@ -385,15 +385,15 @@ class ParticleLayer {
       const half = fragment.size / 2;
       context.beginPath();
       context.moveTo(-half, -half * 0.8);
-      context.lineTo(half * 0.9, -half);
-      context.lineTo(half, half * 0.55);
-      context.lineTo(half * 0.2, half);
+      context.lineTo(half * fragment.cut, -half);
+      context.lineTo(half, half * (fragment.cut - .3));
+      context.lineTo(half * (1 - fragment.cut), half);
       context.lineTo(-half, half * 0.75);
       context.closePath();
       context.clip();
       context.drawImage(this.source, fragment.sx, fragment.sy, fragment.size, fragment.size,
         -half, -half, fragment.size, fragment.size);
-      context.strokeStyle = 'rgba(255,215,154,0.35)';
+      context.strokeStyle = 'rgba(255,255,255,0.22)';
       context.lineWidth = 0.75;
       context.stroke();
       context.restore();
@@ -406,32 +406,20 @@ class ParticleLayer {
       context.globalAlpha = mark.opacity;
       const l = mark.length;
       const w = mark.width;
-      context.fillStyle = `rgb(${mark.r},${mark.g},${mark.b})`;
-      context.beginPath();
-      context.moveTo(-l * 0.5, -w * 0.08);
-      context.lineTo(-l * 0.38, -w * (0.38 + mark.jag * 0.2));
-      context.lineTo(-l * 0.02, -w * 0.52 + mark.bend * 0.22);
-      context.lineTo(l * 0.33, -w * (0.38 + mark.jag * 0.18));
-      context.lineTo(l * 0.5, w * 0.03);
-      context.lineTo(l * 0.29, w * (0.42 + mark.jag * 0.15));
-      context.lineTo(-l * 0.06, w * 0.47 + mark.bend * 0.22);
-      context.lineTo(-l * 0.39, w * 0.32);
-      context.closePath();
-      context.fill();
-      context.globalAlpha = mark.opacity * 0.38;
-      context.strokeStyle = `rgb(${Math.min(255, mark.r + 50)},${Math.min(255, mark.g + 50)},${Math.min(255, mark.b + 50)})`;
-      context.lineCap = 'round';
-      context.lineWidth = Math.max(0.7, w * 0.11);
-      context.beginPath();
-      context.moveTo(-l * 0.35, -w * 0.14);
-      context.quadraticCurveTo(-l * 0.04, -w * 0.35 + mark.bend * 0.15, l * 0.32, -w * 0.11);
-      context.stroke();
-      context.globalAlpha = mark.opacity * 0.35;
-      context.lineWidth = Math.max(0.5, w * 0.07);
-      context.beginPath();
-      context.moveTo(-l * 0.18, w * 0.2);
-      context.lineTo(l * (0.08 + mark.jag * 0.35), w * 0.12);
-      context.stroke();
+      // Stable variation keeps the bristles attached to a moving dab.
+      const seed = mark.jag * 391;
+      for (let i = 0; i < 11; i++) {
+        const t = i / 10 - .5;
+        const grain = Math.sin(seed + i * 27);
+        const light = Math.round(grain * 18 - t * 16);
+        context.strokeStyle = `rgb(${mark.r+light},${mark.g+light},${mark.b+light})`;
+        context.globalAlpha = mark.opacity * (.72 + grain * .24);
+        context.lineWidth = Math.max(.45, w * (.14 + .08 * grain));
+        context.beginPath();
+        context.moveTo(l * (-.44 + grain * .11), t * w);
+        context.quadraticCurveTo(0, mark.bend + t * w, l * (.52 - t*t + .13 * Math.cos(seed+i)), t * w * mark.jag);
+        context.stroke();
+      }
       context.restore();
     }
     const ink = this.inkContext;
@@ -449,12 +437,20 @@ class ParticleLayer {
         (particle.y + endY) / 2 + Math.cos(particle.angle) * particle.bend, endX, endY);
       ink.lineWidth = particle.width;
       ink.strokeStyle = `rgba(${particle.r},${particle.g},${particle.b},${particle.opacity})`;
+      if (particle.kind === 'wind') {
+        const fade = ink.createLinearGradient(particle.x, particle.y, endX, endY);
+        const rgb = [particle.r, particle.g, particle.b].join(',');
+        fade.addColorStop(0, 'rgba(' + rgb + ',0)');
+        fade.addColorStop(.25, ink.strokeStyle);
+        fade.addColorStop(1, 'rgba(' + rgb + ',0)');
+        ink.strokeStyle = fade;
+      }
       ink.stroke();
     }
     if (this.particles.some(particle => particle.kind === 'fiber' || particle.kind === 'wind')) {
       context.save();
       context.globalCompositeOperation = 'screen';
-      context.globalAlpha = 0.68;
+      context.globalAlpha = 0.32;
       context.filter = 'blur(6px)';
       context.drawImage(this.ink, 0, 0);
       context.restore();
@@ -470,7 +466,9 @@ class ParticleLayer {
     for (const point of this.cloudPoints) {
       if (point.x < -3 || point.y < -3 || point.x > this.canvas.width + 3 || point.y > this.canvas.height + 3) continue;
       context.fillStyle = `rgba(${point.r},${point.g},${point.b},${point.opacity})`;
-      context.fillRect(point.x - point.size / 2, point.y - point.size / 2, point.size, point.size);
+      context.beginPath();
+      context.arc(point.x, point.y, point.size / 2, 0, Math.PI * 2);
+      context.fill();
     }
     if (this.grid && this.gridVisible) {
       const { x, y, radius } = this.grid;

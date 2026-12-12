@@ -73,7 +73,7 @@ function prepare() {
       const gx = luma(px+r,py)-luma(px-r,py), gy = luma(px,py+r)-luma(px,py-r);
       const tilt = (random(seed+2)-.5)*.65;
       const angle = Math.hypot(gx,gy)>12 ? Math.atan2(gy,gx)+Math.PI/2+tilt : Math.sin(py/47+px/83)*.8+tilt;
-      strokes.push({ x:px, y:py, angle, size:step, phase:px/57+py/82,
+      strokes.push({ x:px, y:py, angle, curve:random(seed+3)-.5, size:step*(.5+random(seed+2)), phase:px/57+py/82,
         color:`rgb(${pixels[p]},${pixels[p+1]},${pixels[p+2]})`, length:step*(.9+random(seed+3)) });
     }
   }
@@ -89,7 +89,7 @@ function render(context, seconds, motion, marks = strokes, underpainting = sampl
   context.setTransform(context.canvas.width / width, 0, 0, context.canvas.height / height, 0, 0);
   context.globalAlpha = 1;
   context.drawImage(underpainting, 0, 0);
-  context.lineCap = 'round';
+  context.lineCap = 'butt';
   context.globalAlpha = .88;
   for (const mark of marks) {
     const wave = phase + mark.phase;
@@ -101,7 +101,16 @@ function render(context, seconds, motion, marks = strokes, underpainting = sampl
     context.lineWidth = mark.size * .91;
     context.beginPath();
     context.moveTo(x-dx, y-dy);
-    context.quadraticCurveTo(x-dy*.17, y+dx*.17, x+dx, y+dy);
+    context.quadraticCurveTo(x-dy*mark.curve, y+dx*mark.curve, x+dx, y+dy);
+    context.stroke();
+    context.lineWidth = Math.max(.5, mark.size * .09);
+    context.beginPath();
+    for (const side of [-.5, .52]) {
+      const offset = mark.size * side / mark.length;
+      context.moveTo(x-dx*.78-dy*offset, y-dy*.78+dx*offset);
+      context.quadraticCurveTo(x-dy*(mark.curve+offset), y+dx*(mark.curve+offset),
+        x+dx*(1+side*mark.curve)-dy*offset, y+dy*(1+side*mark.curve)+dx*offset);
+    }
     context.stroke();
   }
 }
@@ -236,7 +245,12 @@ function download(blob, extension, style = effect) {
 window.PhotoFlowPaintityImage = {
   exportStill() {
     const style = effect;
-    if (source && active) canvas.toBlob(blob => { if (blob) download(blob, 'png', style); }, 'image/png');
+    if (source && active) {
+      const frame = PhotoProtection.composite(canvas, PhotoProtection.snapshot());
+      const save = blob => { if (blob) download(blob, 'png', style); };
+      if (frame === canvas) canvas.toBlob(save, 'image/png');
+      else frame.convertToBlob().then(save);
+    }
   }
 };
 async function exportLoop(asVideo) {
@@ -246,6 +260,7 @@ async function exportLoop(asVideo) {
   const marks = strokes, movement = motion();
   const style = effect;
   const displacement = isDisplacement(style) ? displacementOptions() : undefined;
+  const protection = PhotoProtection.snapshot();
   const underpainting = document.createElement('canvas');
   underpainting.width = sample.width;
   underpainting.height = sample.height;
@@ -273,6 +288,7 @@ async function exportLoop(asVideo) {
       for (let i=0;i<count;i++) {
         const time = i/frameRate;
         render(context,time,movement,marks,underpainting,style,displacement);
+        PhotoProtection.apply(context, protection);
         await track.add(time,1/frameRate);
         if (i%4===0) {
           status.textContent = `Encoding video… ${Math.round((i+1)/count*100)}%`;
@@ -300,6 +316,7 @@ async function exportLoop(asVideo) {
     const palette = quantize(palettePixels, 256);
     for (let i = 0; i < count; i++) {
       render(context, i*delay/1000, movement, marks, underpainting, style, displacement);
+      PhotoProtection.apply(context, protection);
       const pixels = context.getImageData(0, 0, width, height).data;
       encoder.writeFrame(applyPalette(pixels, palette), width, height, i ? {delay} : {palette, delay, repeat:0});
       if (i%4===0) {
