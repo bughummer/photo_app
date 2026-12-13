@@ -32,9 +32,9 @@
 #trySmoke{display:inline-flex;gap:8px;align-items:center;padding:5px 11px 5px 6px;vertical-align:middle;margin:5px 0}
 #trySmoke img{width:25px;height:25px;border-radius:6px}
 .brush img.brush-example{object-fit:cover}
-#smokyControls p{font-size:13px;line-height:1.5;color:#c8c8d1;margin:16px 0}
+#smokyControls p{font-size:12px;line-height:1.5;color:#c8c8d1;margin:11px 0}
 #smokyControls .slider-label{margin-bottom:5px}
-#smokyControls input[type=range]{margin-bottom:14px}
+#smokyControls input[type=range]{margin-bottom:10px}
 #smokyActions[hidden],#brushActions[hidden],.stage:not(.loaded) #smokyActions{display:none}
 #smokyActions{bottom:10px;z-index:5}
 #smokyActions .button{padding:8px 12px;touch-action:none;user-select:none}
@@ -43,10 +43,8 @@
   #smokyActions{right:5px;gap:4px}
   #smokyActions .button{padding:6px 8px;font-size:11px}
 }
-#paintityControls:has(#smokyControls:not([hidden])) .fracture-actions{
-  display:grid;grid-template-columns:1fr 1fr;margin:0
-}
-#paintityControls:has(#smokyControls:not([hidden])) #paintityPlay{grid-column:span 2}
+#paintityControls:has(#smokyControls:not([hidden])) .fracture-actions{display:flex;gap:5px;margin:0}
+#paintityControls:has(#smokyControls:not([hidden])) .fracture-actions .button{padding:8px 6px;flex:auto}
 @media(max-width:720px){
   .stage:not(.loaded),.stage.smoky-active{order:-1}
   .workspace:has(.smoky-active) .panel{display:flex;flex-direction:column}
@@ -54,7 +52,19 @@
     order:-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px
   }
   #smokyControls:not([hidden]){display:contents}
-  #smokyControls p{grid-column:span 2;margin:0 0 12px}
   #smokyControls .slider-label{font-size:12px}
   #paintityControls .fracture-actions,#paintityStatus{grid-column:span 2}
 }
+#smokySelection{position:absolute;z-index:3;pointer-events:none;max-width:none;max-height:none;box-shadow:none}
+#smokySelection[hidden],.stage:has(#maskTools:not([hidden])) #smokySelection{display:none}
+#smokyPointer{position:absolute;z-index:5;border:1.5px solid #eeffb9;border-radius:50%;box-shadow:0 0 0 1px #14161fbf;pointer-events:none;transform:translate(-50%,-50%)}
+#smokyPointer.selecting{display:grid;place-items:center;color:#151915;background:#d9fa77;font-size:12px;font-weight:700}
+#smokyPointer[hidden]{display:none}
+.smoke-manager,.smoke-brush{grid-column:1/-1}
+.smoke-row{display:flex;gap:5px;margin:6px 0}
+.smoke-row select{min-width:0;flex:1;padding:7px 5px;font-size:12px}
+.smoke-row .button{padding:7px 6px;font-size:11px;flex:auto;white-space:nowrap;border-radius:8px}
+.smoke-row #smokyNew{color:#d9fa77;flex:0 0 auto;padding-inline:10px}
+.smoke-row #smokyDelete{color:#ffc3b8}
+.smoke-row [aria-pressed=true]{color:#aefbe4;background:#243f38}
+.smoke-brush{padding-top:9px;margin:4px 0 11px;border-bottom:1px solid #34353c}

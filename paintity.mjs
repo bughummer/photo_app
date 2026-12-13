@@ -1,5 +1,6 @@
 import { TurbulentInk } from './turbulent-ink.mjs';
 import { SmokyDissolution } from './smoky-dissolution.mjs';
+import { createSmokeEditor } from './smoke-editor.mjs';
 import { liquidMap } from './liquid-maps.mjs';
 
 const $ = id => document.getElementById(id);
@@ -13,18 +14,8 @@ const duration = 4;
 let source, active = false, playing = true, exporting = false;
 let effect, ink, smoke;
 const smoky = 'smoky-dissolution';
-const defaultBreak = {x:.5, y:.62};
-const defaultVariation = 4;
-let breakCenter = defaultBreak, variation = defaultVariation, comparing = false;
-const smokySliders = [...$('smokyControls').querySelectorAll('input')];
-const smokyOptions = () => ({
-  ...breakCenter, variation,
-  radius: Number($('smokyWidth').value) / 200,
-  angle: Number($('smokyAngle').value),
-  reach: Number($('smokyReach').value) / 100,
-  smoke: Number($('smokyDensity').value) / 100,
-  amount: Number($('smokyAmount').value) / 100
-});
+let comparing = false;
+const smokeEditor = createSmokeEditor(draw, () => time/duration * Math.PI * 2);
 let liquidCenter = {x:.5,y:.5};
 let customMap, mapLoad = 0;
 const isDisplacement = style => style === 'liquid-displacement';
@@ -49,6 +40,7 @@ function fit() {
     left: image.left - parent.left + 'px', top: image.top - parent.top + 'px',
     width: image.width + 'px', height: image.height + 'px'
   });
+  smokeEditor.fit();
 }
 new ResizeObserver(fit).observe(stage);
 
@@ -104,7 +96,7 @@ function prepare() {
 function render(context, seconds, motion, marks = strokes, underpainting = effect === smoky ? source : sample, style = effect, options) {
   const phase = seconds / duration * Math.PI * 2;
   if (style === smoky) {
-    smoke.render(context, underpainting, phase, motion, options ?? smokyOptions());
+    smoke.render(context, underpainting, phase, motion, options ?? smokeEditor.areas);
     return;
   }
   if (style === 'turbulent-ink' || isDisplacement(style)) {
@@ -144,6 +136,7 @@ function render(context, seconds, motion, marks = strokes, underpainting = effec
 const motion = () => Number($('paintityMotion').value) / 100;
 function draw() {
   if (!active || !source) return;
+  if (effect === smoky) $('smokySelection').style.visibility = comparing ? 'hidden' : '';
   if (comparing) {
     preview.clearRect(0, 0, canvas.width, canvas.height);
     preview.drawImage(source, 0, 0, canvas.width, canvas.height);
@@ -157,7 +150,7 @@ function tick(now) {
   if (!(exporting && effect === smoky) && now-lastDraw >= 1000/24) {
     lastDraw = now;
     time = ((now-epoch)/1000) % duration;
-    draw();
+    if (effect !== smoky || smokeEditor.areas.animating) draw();
   }
   frame = requestAnimationFrame(tick);
 }
@@ -165,6 +158,8 @@ function sync() {
   cancelAnimationFrame(frame);
   canvas.hidden = !active || !source;
   play.disabled = !source;
+  play.textContent = effect === smoky ? (playing ? 'Pause all' : 'Play all') :
+    (playing ? 'Pause animation' : 'Play animation');
   gif.disabled = !source || exporting;
   videoExport.disabled = !source || exporting;
   if (!active || !source) return;
@@ -183,13 +178,14 @@ for (const button of document.querySelectorAll('[data-brush]')) button.addEventL
   $('paintityBrushControls').hidden = selected !== 'paintity';
   const liquid = isDisplacement(selected), dissolving = selected === smoky;
   $('smokyControls').hidden = $('smokyActions').hidden = !dissolving;
-  $('brushActions').hidden = dissolving;
+  $('brushActions').hidden = $('otherMotion').hidden = dissolving;
+  smokeEditor.activate(dissolving);
   if (!exporting) $('paintityStatus').textContent = '';
   $('liquidControls').hidden = !liquid;
   canvas.classList.toggle('positionable', canPosition());
   canvas.tabIndex = canPosition() ? 0 : -1;
   canvas.setAttribute('aria-label', liquid ? 'Liquid Displacement preview. Drag or use arrow keys to position the effect.' :
-    dissolving ? 'Smoky dissolution preview. Drag or use arrow keys to place the break.' :
+    dissolving ? 'Paint a new smoke area or select a stroke. Use arrows to move the brush and Space to paint.' :
     selected === 'turbulent-ink' ? 'Animated Turbulent Ink preview' : 'Animated Paintity preview');
   panel.hidden = !active;
   stage.classList.toggle('paintity-active', active);
@@ -206,7 +202,7 @@ for (const button of document.querySelectorAll('[data-brush]')) button.addEventL
 });
 window.addEventListener('photo-flow:image-loaded', event => {
   source = event.detail.source;
-  breakCenter = defaultBreak;
+  smokeEditor.load(source, event.detail.smokeExample);
   comparing = false;
   liquidCenter = {x:.5,y:.5};
   time = 0;
@@ -256,8 +252,7 @@ mapInput.onchange = async () => {
 };
 function moveCenter(x, y) {
   const center = {x:Math.max(0,Math.min(1,x)), y:Math.max(0,Math.min(1,y))};
-  if (effect === smoky) breakCenter = center;
-  else liquidCenter = center;
+  liquidCenter = center;
   draw();
 }
 function movePointer(event) {
@@ -265,38 +260,21 @@ function movePointer(event) {
   moveCenter((event.clientX-rect.left)/rect.width, 1-(event.clientY-rect.top)/rect.height);
 }
 canvas.addEventListener('pointerdown', event => {
-  if (!canPosition() || event.button !== 0 || !event.isPrimary) return;
+  if (!isDisplacement(effect) || event.button !== 0 || !event.isPrimary) return;
   canvas.setPointerCapture(event.pointerId);
   movePointer(event);
 });
 canvas.addEventListener('pointermove', event => {
-  if (canPosition() && canvas.hasPointerCapture(event.pointerId)) movePointer(event);
+  if (isDisplacement(effect) && canvas.hasPointerCapture(event.pointerId)) movePointer(event);
 });
 canvas.addEventListener('keydown', event => {
   const offsets = {ArrowLeft:[-.025,0], ArrowRight:[.025,0], ArrowUp:[0,.025], ArrowDown:[0,-.025]};
   const offset = offsets[event.key];
-  if (!canPosition() || !offset) return;
+  if (!isDisplacement(effect) || !offset) return;
   event.preventDefault();
-  const center = effect === smoky ? breakCenter : liquidCenter;
-  moveCenter(center.x+offset[0], center.y+offset[1]);
+  moveCenter(liquidCenter.x+offset[0], liquidCenter.y+offset[1]);
 });
 
-function updateReadout(input) {
-  $(input.id + 'Value').value = input.value + (input.id === 'smokyAngle' ? '°' : '%');
-}
-for (const input of smokySliders) input.oninput = () => { updateReadout(input); draw(); };
-$('smokyVariation').onclick = () => { variation = (variation+1) % 256; draw(); };
-$('smokyReset').onclick = () => {
-  for (const input of smokySliders) {
-    input.value = input.defaultValue;
-    updateReadout(input);
-  }
-  $('paintityMotion').value = $('paintityMotion').defaultValue;
-  variation = defaultVariation;
-  breakCenter = defaultBreak;
-  time = 0;
-  sync();
-};
 const compare = $('smokyCompare');
 compare.onpointerdown = event => {
   if (!event.isPrimary || event.button !== 0) return;
@@ -316,7 +294,6 @@ compare.onlostpointercapture = compare.onkeyup = compare.onblur = () => {
 };
 play.onclick = () => {
   playing = !playing;
-  play.textContent = playing ? 'Pause animation' : 'Play animation';
   sync();
 };
 
@@ -352,7 +329,7 @@ async function exportLoop(asVideo) {
   const status = $('paintityStatus');
   const marks = strokes, movement = motion();
   const style = effect;
-  const settings = style === smoky ? smokyOptions() : isDisplacement(style) ? displacementOptions() : undefined;
+  const settings = style === smoky ? smokeEditor.areas.snapshot() : isDisplacement(style) ? displacementOptions() : undefined;
   const protection = PhotoProtection.snapshot();
   // The original image is immutable. Other effects reuse a mutable, scaled canvas.
   const underpainting = style === smoky ? source : sample.cloneNode();
@@ -410,11 +387,25 @@ async function exportLoop(asVideo) {
       ? context.getImageData(0, 0, width, height).data
       : underpainting.getContext('2d').getImageData(0, 0, underpainting.width, underpainting.height).data;
     const palette = quantize(palettePixels, 256);
+    // gifenc rounds similar colors together in scan order. A moving wisp can
+    // otherwise change the palette index of a stationary pixel later in the row.
+    const reference = style === smoky ? new Uint32Array(palettePixels.buffer) : null;
+    const initialIndices = reference && applyPalette(palettePixels, palette);
     for (let i = 0; i < count; i++) {
-      render(context, i*delay/1000, movement, marks, underpainting, style, settings);
-      PhotoProtection.apply(context, protection);
-      const pixels = context.getImageData(0, 0, width, height).data;
-      encoder.writeFrame(applyPalette(pixels, palette), width, height, i ? {delay} : {palette, delay, repeat:0});
+      let indices = initialIndices;
+      if (i || !initialIndices) {
+        render(context, i*delay/1000, movement, marks, underpainting, style, settings);
+        PhotoProtection.apply(context, protection);
+        const pixels = context.getImageData(0, 0, width, height).data;
+        indices = applyPalette(pixels, palette);
+        if (reference) {
+          const colors = new Uint32Array(pixels.buffer);
+          for (let p=0; p<colors.length; p++) {
+            if (colors[p] === reference[p]) indices[p] = initialIndices[p];
+          }
+        }
+      }
+      encoder.writeFrame(indices, width, height, i ? {delay} : {palette, delay, repeat:0});
       if (i%4===0) {
         status.textContent = `Encoding GIF… ${Math.round((i+1)/count*100)}%`;
         await new Promise(resolve => setTimeout(resolve, 0));

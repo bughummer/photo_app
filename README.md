@@ -4,14 +4,16 @@ Photo Flow Studio is a local photo and video editor for moving color and animati
 
 ## Smoky dissolution
 
-Select **Try smoky dissolution** on the start screen for an example, or open your own image and select **Smoky dissolution** at the end of the brush list. The example uses an AI-generated portrait with intact eyes. The editor renders the paint and smoke live.
+Open an image and select **Smoky dissolution** at the end of the brush list. Your photo starts untouched. To explore a finished example, select **Try smoky dissolution** on the start screen. It opens an AI-generated portrait with two editable strokes.
 
-1. Drag the effect to the bridge of the nose. Use the arrow keys on the focused image for small adjustments.
-2. Adjust **Width** to fit the face. Width is a percentage of the shorter image dimension. **Wind angle** steers the smoke to the left or right of vertical.
-3. Adjust **Trail length** and **Smoke density** for the plume. **Dissolve** blends the entire effect with the original. **Motion** controls the movement of the smoke.
-4. Press and hold **Hold for original** to compare. **New variation** changes the pattern while retaining the placement. **Reset effect** returns to the initial settings.
+1. Set **Next brush size** and tap or drag on the photo. Each stroke creates a numbered area. Smoke draws color from the photo and stays within the brush marks. Where strokes cross, the first stroke keeps its pixels.
+2. Adjust **Wisp size**, **Wind angle**, **Trail length**, **Smoke density**, **Dissolve** and **Motion** for the selected area. **New variation** changes its pattern. **Pause area** holds it at the current frame while the other areas move.
+3. Choose **Keep & new** for a fresh set of controls. You can also paint directly onto untouched pixels to start another area with a copy of the current settings. Subsequent edits affect only the selected area.
+4. Tap an existing stroke or choose its number from the menu to edit it again. Use **Show mask** to see its boundaries. **Reset area** restores its default settings. **Delete** removes the selected stroke. Switching effects keeps the areas available. Opening a new photo clears them.
 
-The effect samples nearby colors to fill the gap in the portrait. A simple, dark background and space above the head work best. Use **Protect areas** to keep details intact. Pause to save the current phase with **Export PNG** at the working resolution. **Export video** renders a four-second loop at 24 fps with up to 1080 pixels on the long side. **Export GIF** saves a smaller loop with up to 480 pixels on the long side.
+With the photo focused, use the arrow keys to move the brush and Space or Enter to paint or select. Hold Shift with an arrow key for a one-pixel step. Press **Hold for original** to compare with the photo.
+
+**Pause all** stops the preview. **Export PNG** saves the current frame at the working resolution. **Export video** renders a four-second loop at 24 fps with up to 1080 pixels on the long side. **Export GIF** saves a smaller loop with up to 480 pixels on the long side. Areas paused individually stay still in both animated exports. The mask overlay is only for editing.
 
 ## Protect part of a photo
 

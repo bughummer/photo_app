@@ -145,7 +145,7 @@
     for (const key of ['left','top','width','height']) $('protection').style[key] = particleCanvas.style[key];
   }
   new ResizeObserver(fitCanvas).observe(stage);
-  async function loadImage(file) {
+  async function loadImage(file, smokeExample = false) {
     if (!file || !file.type.startsWith('image/')) return;
     try {
       const bitmap = await createImageBitmap(file);
@@ -172,7 +172,7 @@
       fitCanvas();
       draw();
       setButtons();
-      window.dispatchEvent(new CustomEvent('photo-flow:image-loaded', { detail: { source: imageCanvas, pixels: particles.image.data } }));
+      window.dispatchEvent(new CustomEvent('photo-flow:image-loaded', { detail: { source: imageCanvas, pixels: particles.image.data, smokeExample } }));
     } catch (error) { alert(`Could not open this image: ${error.message}`); }
   }
   function applyBrushMask(brushCanvas, image, mode, label) {
@@ -387,7 +387,7 @@
       const file = await response.blob();
       if (state.ready) return;
       document.querySelector('[data-brush="smoky-dissolution"]').click();
-      await loadImage(file);
+      await loadImage(file, true);
     } catch (error) {
       alert('Could not load the sample. ' + error.message);
     } finally {

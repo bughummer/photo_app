@@ -35,7 +35,7 @@
           <button class="brush" data-brush="paintity"><strong>Paintity</strong><span>Animate a photograph as flowing brushstrokes</span></button>
           <button class="brush" data-brush="turbulent-ink"><strong>Turbulent Ink</strong><span>Let colors bleed into fine veins</span></button>
           <button class="brush" data-brush="liquid-displacement"><strong>Liquid Displacement</strong><span>Refract a photo through ripples and liquid glass</span></button>
-          <button class="brush" data-brush="smoky-dissolution" data-preview="samples/smoke-thumb.webp"><strong>Smoky dissolution</strong><span>Lift broken pigment into smoke</span></button>
+          <button class="brush" data-brush="smoky-dissolution" data-preview="samples/smoke-thumb.webp"><strong>Smoky dissolution</strong><span>Brush photo colors into smoke</span></button>
         </div>
         <div id="brushControls">
         <div class="divider"></div>
@@ -75,17 +75,46 @@
         <div id="erodedImageControls" hidden></div>
         <div id="paintityControls" hidden>
           <div id="smokyControls" hidden>
-            <p>Drag to place the break between the eyes. Set the width to match the face.</p>
-            <div><label class="slider-label" for="smokyWidth">Width <output id="smokyWidthValue">34%</output></label>
-            <input id="smokyWidth" type="range" min="6" max="120" value="34"></div>
-            <div><label class="slider-label" for="smokyAngle">Wind angle <output id="smokyAngleValue">52°</output></label>
-            <input id="smokyAngle" type="range" min="-85" max="85" value="52"></div>
-            <div><label class="slider-label" for="smokyReach">Trail length <output id="smokyReachValue">100%</output></label>
-            <input id="smokyReach" type="range" min="15" max="180" value="100"></div>
-            <div><label class="slider-label" for="smokyDensity">Smoke density <output id="smokyDensityValue">82%</output></label>
-            <input id="smokyDensity" type="range" min="0" max="150" value="82"></div>
-            <div><label class="slider-label" for="smokyAmount">Dissolve <output id="smokyAmountValue">100%</output></label>
-            <input id="smokyAmount" type="range" min="0" max="100" value="100"></div>
+            <div class="smoke-manager">
+              <p>Paint a new area or tap a stroke to edit it. Each stroke keeps its settings.</p>
+              <div class="smoke-row">
+                <select id="smokyArea" aria-label="Smoke area"></select>
+                <button id="smokyNew" class="button" type="button">Keep &amp; new</button>
+              </div>
+              <div class="smoke-row">
+                <button id="smokyShow" class="button" type="button" aria-pressed="false">Show mask</button>
+                <button id="smokyFreeze" class="button" type="button">Pause area</button>
+                <button id="smokyDelete" class="button" type="button" aria-label="Delete area">Delete</button>
+              </div>
+            </div>
+            <div class="smoke-brush">
+              <label class="slider-label" for="smokyBrush">Next brush size <output id="smokyBrushValue">18%</output></label>
+              <input id="smokyBrush" type="range" min="1" max="100" value="18">
+            </div>
+            <div>
+              <label class="slider-label" for="smokyWidth">Wisp size <output id="smokyWidthValue">100%</output></label>
+              <input id="smokyWidth" data-setting="width" type="range" min="25" max="250" value="100">
+            </div>
+            <div>
+              <label class="slider-label" for="smokyAngle">Wind angle <output id="smokyAngleValue">52°</output></label>
+              <input id="smokyAngle" data-setting="angle" type="range" min="-180" max="180" value="52">
+            </div>
+            <div>
+              <label class="slider-label" for="smokyReach">Trail length <output id="smokyReachValue">100%</output></label>
+              <input id="smokyReach" data-setting="reach" type="range" min="10" max="220" value="100">
+            </div>
+            <div>
+              <label class="slider-label" for="smokyDensity">Smoke density <output id="smokyDensityValue">100%</output></label>
+              <input id="smokyDensity" data-setting="density" type="range" min="0" max="200" value="100">
+            </div>
+            <div>
+              <label class="slider-label" for="smokyAmount">Dissolve <output id="smokyAmountValue">100%</output></label>
+              <input id="smokyAmount" data-setting="amount" type="range" min="0" max="100" value="100">
+            </div>
+            <div>
+              <label class="slider-label" for="smokyMotion">Motion <output id="smokyMotionValue">55%</output></label>
+              <input id="smokyMotion" data-setting="motion" type="range" min="0" max="100" value="55">
+            </div>
           </div>
           <div id="paintityBrushControls"><label class="slider-label" for="paintityBrush">Brush size</label>
           <input id="paintityBrush" type="range" min="3" max="14" value="7"></div>
@@ -112,7 +141,7 @@
             <label class="slider-label" for="liquidStrength">Displacement strength</label>
             <input id="liquidStrength" type="range" min="0" max="100" value="54">
           </div>
-          <div><label class="slider-label" for="paintityMotion">Motion</label>
+          <div id="otherMotion"><label class="slider-label" for="paintityMotion">Motion</label>
           <input id="paintityMotion" type="range" min="0" max="100" value="55"></div>
           <div class="fracture-actions">
             <button id="paintityPlay" class="button" disabled>Pause animation</button>
@@ -128,6 +157,8 @@
         <canvas id="fracturedCanvas" aria-label="Animated Turbulent Glass preview" hidden></canvas>
         <canvas id="erodedCanvas" aria-label="Animated Eroded Identity preview" hidden></canvas>
         <canvas id="paintityCanvas" aria-label="Animated Paintity preview" hidden></canvas>
+        <canvas id="smokySelection" aria-hidden="true" hidden></canvas>
+        <div id="smokyPointer" aria-hidden="true" hidden></div>
         <canvas id="protection" aria-label="Paint protected areas"></canvas>
         <div id="maskBar">
           <button id="protect" class="button" disabled>Protect areas</button>
@@ -144,7 +175,7 @@
         <div id="smokyActions" class="stage-actions" hidden>
           <button id="smokyCompare" class="button">Hold for original</button>
           <button id="smokyVariation" class="button">New variation</button>
-          <button id="smokyReset" class="button">Reset effect</button>
+          <button id="smokyReset" class="button">Reset area</button>
         </div>
         <div id="brushActions" class="stage-actions"><button id="undo" class="button" disabled>Undo</button><button id="reset" class="button" disabled>Reset image</button></div>
       </section>
