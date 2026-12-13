@@ -35,6 +35,7 @@
           <button class="brush" data-brush="paintity"><strong>Paintity</strong><span>Animate a photograph as flowing brushstrokes</span></button>
           <button class="brush" data-brush="turbulent-ink"><strong>Turbulent Ink</strong><span>Let colors bleed into fine veins</span></button>
           <button class="brush" data-brush="liquid-displacement"><strong>Liquid Displacement</strong><span>Refract a photo through ripples and liquid glass</span></button>
+          <button class="brush" data-brush="smoky-dissolution" data-preview="samples/smoke-thumb.webp"><strong>Smoky dissolution</strong><span>Lift broken pigment into smoke</span></button>
         </div>
         <div id="brushControls">
         <div class="divider"></div>
@@ -73,6 +74,19 @@
         <div id="fracturedImageControls" hidden></div>
         <div id="erodedImageControls" hidden></div>
         <div id="paintityControls" hidden>
+          <div id="smokyControls" hidden>
+            <p>Drag to place the break between the eyes. Set the width to match the face.</p>
+            <div><label class="slider-label" for="smokyWidth">Width <output id="smokyWidthValue">34%</output></label>
+            <input id="smokyWidth" type="range" min="6" max="120" value="34"></div>
+            <div><label class="slider-label" for="smokyAngle">Wind angle <output id="smokyAngleValue">52°</output></label>
+            <input id="smokyAngle" type="range" min="-85" max="85" value="52"></div>
+            <div><label class="slider-label" for="smokyReach">Trail length <output id="smokyReachValue">100%</output></label>
+            <input id="smokyReach" type="range" min="15" max="180" value="100"></div>
+            <div><label class="slider-label" for="smokyDensity">Smoke density <output id="smokyDensityValue">82%</output></label>
+            <input id="smokyDensity" type="range" min="0" max="150" value="82"></div>
+            <div><label class="slider-label" for="smokyAmount">Dissolve <output id="smokyAmountValue">100%</output></label>
+            <input id="smokyAmount" type="range" min="0" max="100" value="100"></div>
+          </div>
           <div id="paintityBrushControls"><label class="slider-label" for="paintityBrush">Brush size</label>
           <input id="paintityBrush" type="range" min="3" max="14" value="7"></div>
           <div id="liquidControls" hidden>
@@ -98,8 +112,8 @@
             <label class="slider-label" for="liquidStrength">Displacement strength</label>
             <input id="liquidStrength" type="range" min="0" max="100" value="54">
           </div>
-          <label class="slider-label" for="paintityMotion">Motion</label>
-          <input id="paintityMotion" type="range" min="0" max="100" value="55">
+          <div><label class="slider-label" for="paintityMotion">Motion</label>
+          <input id="paintityMotion" type="range" min="0" max="100" value="55"></div>
           <div class="fracture-actions">
             <button id="paintityPlay" class="button" disabled>Pause animation</button>
             <button id="paintityGif" class="button" disabled>Export GIF</button>
@@ -124,9 +138,15 @@
             <button class="button" id="maskClear">Clear</button>
           </div>
         </div>
-        <div id="empty" class="empty"><div class="empty-mark">✳</div><h2>Make an image move.</h2><p>Open an image, then drag across it with a movement brush.</p><button id="openEmpty" class="button primary">Choose an image</button><p class="formats">JPG, PNG, WEBP · processed locally on your device</p></div>
+        <div id="empty" class="empty"><div class="empty-mark">✳</div><h2>Make an image move.</h2><p>Open an image, then drag across it with a movement brush.</p><button id="openEmpty" class="button primary">Choose an image</button>
+          <button id="trySmoke" class="button"><img src="samples/smoke-thumb.webp" alt="">Try smoky dissolution</button><p class="formats">JPG, PNG, WEBP · processed locally on your device</p></div>
         <div id="cursor" class="cursor" hidden></div>
-        <div class="stage-actions"><button id="undo" class="button" disabled>Undo</button><button id="reset" class="button" disabled>Reset image</button></div>
+        <div id="smokyActions" class="stage-actions" hidden>
+          <button id="smokyCompare" class="button">Hold for original</button>
+          <button id="smokyVariation" class="button">New variation</button>
+          <button id="smokyReset" class="button">Reset effect</button>
+        </div>
+        <div id="brushActions" class="stage-actions"><button id="undo" class="button" disabled>Undo</button><button id="reset" class="button" disabled>Reset image</button></div>
       </section>
     </div>
     <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/avif" hidden>

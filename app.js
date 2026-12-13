@@ -379,6 +379,21 @@
 
   for (const id of ['openTop','openEmpty']) $(id).addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', event => { loadImage(event.target.files[0]); event.target.value = ''; });
+  $('trySmoke').addEventListener('click', async () => {
+    $('trySmoke').disabled = true;
+    try {
+      const response = await fetch('samples/portrait.webp');
+      if (!response.ok) throw new Error('Portrait unavailable');
+      const file = await response.blob();
+      if (state.ready) return;
+      document.querySelector('[data-brush="smoky-dissolution"]').click();
+      await loadImage(file);
+    } catch (error) {
+      alert('Could not load the sample. ' + error.message);
+    } finally {
+      $('trySmoke').disabled = false;
+    }
+  });
   let pendingBrushUpdate = 0;
   $('shapeSeed').value = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000000;
   const scheduleGeneratedBrush = () => {
@@ -462,7 +477,7 @@
     if (!state.ready) return;
     if (state.brush === 'fractured' && window.PhotoFlowFracturedImage) { window.PhotoFlowFracturedImage.exportStill(); return; }
     if (state.brush === 'eroded' && window.PhotoFlowErodedImage) { window.PhotoFlowErodedImage.exportStill(); return; }
-    if (['paintity', 'turbulent-ink', 'liquid-displacement'].includes(state.brush) && window.PhotoFlowPaintityImage) { window.PhotoFlowPaintityImage.exportStill(); return; }
+    if (['paintity', 'turbulent-ink', 'liquid-displacement', 'smoky-dissolution'].includes(state.brush) && window.PhotoFlowPaintityImage) { window.PhotoFlowPaintityImage.exportStill(); return; }
     stopMotion();
     particles.stop();
     draw();

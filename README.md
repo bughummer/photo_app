@@ -1,6 +1,17 @@
 # Photo Flow Studio
 
-An early desktop prototype for moving the colors of an existing image. It deliberately does not turn photos into paintings.
+Photo Flow Studio is a local photo and video editor for moving color and animating still images.
+
+## Smoky dissolution
+
+Select **Try smoky dissolution** on the start screen for an example, or open your own image and select **Smoky dissolution** at the end of the brush list. The example uses an AI-generated portrait with intact eyes. The editor renders the paint and smoke live.
+
+1. Drag the effect to the bridge of the nose. Use the arrow keys on the focused image for small adjustments.
+2. Adjust **Width** to fit the face. Width is a percentage of the shorter image dimension. **Wind angle** steers the smoke to the left or right of vertical.
+3. Adjust **Trail length** and **Smoke density** for the plume. **Dissolve** blends the entire effect with the original. **Motion** controls the movement of the smoke.
+4. Press and hold **Hold for original** to compare. **New variation** changes the pattern while retaining the placement. **Reset effect** returns to the initial settings.
+
+The effect samples nearby colors to fill the gap in the portrait. A simple, dark background and space above the head work best. Use **Protect areas** to keep details intact. Pause to save the current phase with **Export PNG** at the working resolution. **Export video** renders a four-second loop at 24 fps with up to 1080 pixels on the long side. **Export GIF** saves a smaller loop with up to 480 pixels on the long side.
 
 ## Protect part of a photo
 
@@ -16,7 +27,7 @@ Open a JPG, PNG, or WebP image. Drag across it with a mouse or finger using Flui
 
 Choose **Generate brush** to make a random shape. Complexity changes how many lobes its outline has, Roughness changes how far they protrude, Texture adds translucent gaps, and Soft edge smooths the boundary. Edit the Seed to reproduce a variation, or choose **New variation** for a new seed. Adjusting a control updates an active generated brush. **Import PNG brush** still turns a PNG into a shape: transparent PNGs use alpha by default, and opaque PNGs use dark pixels by default. Change **Use image** to select transparency, dark areas, or light areas. Either shape works with every movement effect. **Save brush PNG** exports the active shape; **Use round** restores the built-in brush. Brush shapes stay local to the running app, so save one as a PNG to reuse it later. Photoshop `.abr` files are not supported.
 
-Images are processed locally. Fragment field, Particle bloom, and Point cloud are layered 2D effects inspired by the reference images; they do not reconstruct 3D geometry. The working image is capped at 1800 pixels on its longest side for interactive performance, so exported PNGs use that working resolution. Image Studio exports still PNGs; Video Studio exports Stage 1 MP4 clips.
+Images are processed locally. Fragment field, Particle bloom, and Point cloud are layered 2D effects inspired by the reference images; they do not reconstruct 3D geometry. The working image is capped at 1800 pixels on its longest side for interactive performance, so exported PNGs use that working resolution. Image Studio exports PNGs and supports animation exports for selected effects. Video Studio exports MP4 clips.
 
 ## Video Studio Stage 1
 

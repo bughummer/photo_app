@@ -4,7 +4,7 @@ const path = require('node:path');
 const { handleColmap, cleanup } = require('./colmap.cjs');
 
 const root = __dirname;
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.mp4': 'video/mp4', '.webm': 'video/webm' };
+const types = { '.webp': 'image/webp', '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost');
   const pathname = url.pathname;

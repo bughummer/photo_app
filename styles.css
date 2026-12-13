@@ -14,7 +14,6 @@
 #paintityCanvas[hidden],#paintityControls[hidden]{display:none!important}
 .stage.paintity-active #canvas,.stage.paintity-active #particleCanvas{visibility:hidden}
 #paintityControls input[type=range]{width:100%}
-#paintityCanvas.liquid-preview{cursor:crosshair;touch-action:none}
 #liquidPattern{width:100%;color:inherit;background:#23252c;border:1px solid #45464e;border-radius:7px;padding:8px}
 #protection{position:absolute;z-index:6;pointer-events:none;box-shadow:none;max-width:none;max-height:none}
 #maskBar,#maskTools:not([hidden]),#maskTools label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -30,3 +29,32 @@
   mask-composite:subtract;
 }
 #cursor{z-index:7}
+#trySmoke{display:inline-flex;gap:8px;align-items:center;padding:5px 11px 5px 6px;vertical-align:middle;margin:5px 0}
+#trySmoke img{width:25px;height:25px;border-radius:6px}
+.brush img.brush-example{object-fit:cover}
+#smokyControls p{font-size:13px;line-height:1.5;color:#c8c8d1;margin:16px 0}
+#smokyControls .slider-label{margin-bottom:5px}
+#smokyControls input[type=range]{margin-bottom:14px}
+#smokyActions[hidden],#brushActions[hidden],.stage:not(.loaded) #smokyActions{display:none}
+#smokyActions{bottom:10px;z-index:5}
+#smokyActions .button{padding:8px 12px;touch-action:none;user-select:none}
+#paintityCanvas.positionable{cursor:crosshair;touch-action:none}
+@media(max-width:720px){
+  #smokyActions{right:5px;gap:4px}
+  #smokyActions .button{padding:6px 8px;font-size:11px}
+}
+#paintityControls:has(#smokyControls:not([hidden])) .fracture-actions{
+  display:grid;grid-template-columns:1fr 1fr;margin:0
+}
+#paintityControls:has(#smokyControls:not([hidden])) #paintityPlay{grid-column:span 2}
+@media(max-width:720px){
+  .stage:not(.loaded),.stage.smoky-active{order:-1}
+  .workspace:has(.smoky-active) .panel{display:flex;flex-direction:column}
+  .workspace:has(.smoky-active) #paintityControls{
+    order:-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px
+  }
+  #smokyControls:not([hidden]){display:contents}
+  #smokyControls p{grid-column:span 2;margin:0 0 12px}
+  #smokyControls .slider-label{font-size:12px}
+  #paintityControls .fracture-actions,#paintityStatus{grid-column:span 2}
+}

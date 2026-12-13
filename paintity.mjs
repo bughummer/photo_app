@@ -1,4 +1,5 @@
 import { TurbulentInk } from './turbulent-ink.mjs';
+import { SmokyDissolution } from './smoky-dissolution.mjs';
 import { liquidMap } from './liquid-maps.mjs';
 
 const $ = id => document.getElementById(id);
@@ -10,10 +11,24 @@ const reader = sample.getContext('2d', { willReadFrequently: true });
 const preview = canvas.getContext('2d');
 const duration = 4;
 let source, active = false, playing = true, exporting = false;
-let effect, ink;
+let effect, ink, smoke;
+const smoky = 'smoky-dissolution';
+const defaultBreak = {x:.5, y:.62};
+const defaultVariation = 4;
+let breakCenter = defaultBreak, variation = defaultVariation, comparing = false;
+const smokySliders = [...$('smokyControls').querySelectorAll('input')];
+const smokyOptions = () => ({
+  ...breakCenter, variation,
+  radius: Number($('smokyWidth').value) / 200,
+  angle: Number($('smokyAngle').value),
+  reach: Number($('smokyReach').value) / 100,
+  smoke: Number($('smokyDensity').value) / 100,
+  amount: Number($('smokyAmount').value) / 100
+});
 let liquidCenter = {x:.5,y:.5};
 let customMap, mapLoad = 0;
 const isDisplacement = style => style === 'liquid-displacement';
+const canPosition = () => effect === smoky || isDisplacement(effect);
 const isPremadeMap = () => Number.isNaN(Number(pattern.value));
 const displacementOptions = () => {
   const premade = isPremadeMap();
@@ -38,6 +53,13 @@ function fit() {
 new ResizeObserver(fit).observe(stage);
 
 function prepare() {
+  if (effect === smoky) {
+    smoke ??= new SmokyDissolution();
+    const scale = Math.min(1, 768 / Math.max(source.width, source.height));
+    canvas.width = Math.max(1, Math.round(source.width * scale));
+    canvas.height = Math.max(1, Math.round(source.height * scale));
+    return;
+  }
   const scale = Math.min(1, 640 / Math.max(source.width, source.height));
   const width = sample.width = canvas.width = Math.max(1, Math.round(source.width * scale));
   const height = sample.height = canvas.height = Math.max(1, Math.round(source.height * scale));
@@ -79,10 +101,14 @@ function prepare() {
   }
 }
 
-function render(context, seconds, motion, marks = strokes, underpainting = sample, style = effect, displacement) {
+function render(context, seconds, motion, marks = strokes, underpainting = effect === smoky ? source : sample, style = effect, options) {
   const phase = seconds / duration * Math.PI * 2;
+  if (style === smoky) {
+    smoke.render(context, underpainting, phase, motion, options ?? smokyOptions());
+    return;
+  }
   if (style === 'turbulent-ink' || isDisplacement(style)) {
-    ink.render(context, underpainting, phase, motion, isDisplacement(style) ? displacement ?? displacementOptions() : undefined);
+    ink.render(context, underpainting, phase, motion, isDisplacement(style) ? options ?? displacementOptions() : undefined);
     return;
   }
   const { width, height } = underpainting;
@@ -116,11 +142,19 @@ function render(context, seconds, motion, marks = strokes, underpainting = sampl
 }
 
 const motion = () => Number($('paintityMotion').value) / 100;
-function draw() { if (active && source) render(preview, time, motion()); }
+function draw() {
+  if (!active || !source) return;
+  if (comparing) {
+    preview.clearRect(0, 0, canvas.width, canvas.height);
+    preview.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return;
+  }
+  render(preview, time, motion());
+}
 function tick(now) {
   frame = 0;
   if (!active || !source || !playing) return;
-  if (now-lastDraw >= 1000/24) {
+  if (!(exporting && effect === smoky) && now-lastDraw >= 1000/24) {
     lastDraw = now;
     time = ((now-epoch)/1000) % duration;
     draw();
@@ -141,25 +175,39 @@ function sync() {
 }
 for (const button of document.querySelectorAll('[data-brush]')) button.addEventListener('click', () => {
   const selected = button.dataset.brush;
-  const next = selected === 'paintity' || selected === 'turbulent-ink' || isDisplacement(selected);
+  const next = selected === 'paintity' || selected === 'turbulent-ink' || isDisplacement(selected) || selected === smoky;
   if (effect === selected || (!active && !next)) return;
+  comparing = false;
   effect = selected;
   active = next;
   $('paintityBrushControls').hidden = selected !== 'paintity';
-  const liquid = isDisplacement(selected);
+  const liquid = isDisplacement(selected), dissolving = selected === smoky;
+  $('smokyControls').hidden = $('smokyActions').hidden = !dissolving;
+  $('brushActions').hidden = dissolving;
+  if (!exporting) $('paintityStatus').textContent = '';
   $('liquidControls').hidden = !liquid;
-  canvas.classList.toggle('liquid-preview', liquid);
-  canvas.tabIndex = liquid ? 0 : -1;
+  canvas.classList.toggle('positionable', canPosition());
+  canvas.tabIndex = canPosition() ? 0 : -1;
   canvas.setAttribute('aria-label', liquid ? 'Liquid Displacement preview. Drag or use arrow keys to position the effect.' :
+    dissolving ? 'Smoky dissolution preview. Drag or use arrow keys to place the break.' :
     selected === 'turbulent-ink' ? 'Animated Turbulent Ink preview' : 'Animated Paintity preview');
   panel.hidden = !active;
   stage.classList.toggle('paintity-active', active);
   $('brushControls').hidden = active || stage.matches('.fractured-active, .eroded-active');
+  stage.classList.toggle('smoky-active', dissolving);
+  if (dissolving) {
+    if (matchMedia('(max-width:720px)').matches) {
+      button.parentElement.scrollLeft = button.offsetLeft;
+      stage.scrollIntoView({block:'start'});
+    } else button.scrollIntoView({block:'start'});
+  }
   if (active && source) prepare();
   sync();
 });
 window.addEventListener('photo-flow:image-loaded', event => {
   source = event.detail.source;
+  breakCenter = defaultBreak;
+  comparing = false;
   liquidCenter = {x:.5,y:.5};
   time = 0;
   if (active) prepare();
@@ -206,29 +254,66 @@ mapInput.onchange = async () => {
     bitmap?.close();
   }
 };
-function moveLiquid(x, y) {
-  liquidCenter = {x:Math.max(0,Math.min(1,x)), y:Math.max(0,Math.min(1,y))};
+function moveCenter(x, y) {
+  const center = {x:Math.max(0,Math.min(1,x)), y:Math.max(0,Math.min(1,y))};
+  if (effect === smoky) breakCenter = center;
+  else liquidCenter = center;
   draw();
 }
-function moveLiquidPointer(event) {
+function movePointer(event) {
   const rect = canvas.getBoundingClientRect();
-  moveLiquid((event.clientX-rect.left)/rect.width, 1-(event.clientY-rect.top)/rect.height);
+  moveCenter((event.clientX-rect.left)/rect.width, 1-(event.clientY-rect.top)/rect.height);
 }
 canvas.addEventListener('pointerdown', event => {
-  if (!isDisplacement(effect) || event.button !== 0) return;
+  if (!canPosition() || event.button !== 0 || !event.isPrimary) return;
   canvas.setPointerCapture(event.pointerId);
-  moveLiquidPointer(event);
+  movePointer(event);
 });
 canvas.addEventListener('pointermove', event => {
-  if (isDisplacement(effect) && canvas.hasPointerCapture(event.pointerId)) moveLiquidPointer(event);
+  if (canPosition() && canvas.hasPointerCapture(event.pointerId)) movePointer(event);
 });
 canvas.addEventListener('keydown', event => {
   const offsets = {ArrowLeft:[-.025,0], ArrowRight:[.025,0], ArrowUp:[0,.025], ArrowDown:[0,-.025]};
   const offset = offsets[event.key];
-  if (!isDisplacement(effect) || !offset) return;
+  if (!canPosition() || !offset) return;
   event.preventDefault();
-  moveLiquid(liquidCenter.x+offset[0], liquidCenter.y+offset[1]);
+  const center = effect === smoky ? breakCenter : liquidCenter;
+  moveCenter(center.x+offset[0], center.y+offset[1]);
 });
+
+function updateReadout(input) {
+  $(input.id + 'Value').value = input.value + (input.id === 'smokyAngle' ? '°' : '%');
+}
+for (const input of smokySliders) input.oninput = () => { updateReadout(input); draw(); };
+$('smokyVariation').onclick = () => { variation = (variation+1) % 256; draw(); };
+$('smokyReset').onclick = () => {
+  for (const input of smokySliders) {
+    input.value = input.defaultValue;
+    updateReadout(input);
+  }
+  $('paintityMotion').value = $('paintityMotion').defaultValue;
+  variation = defaultVariation;
+  breakCenter = defaultBreak;
+  time = 0;
+  sync();
+};
+const compare = $('smokyCompare');
+compare.onpointerdown = event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  compare.setPointerCapture(event.pointerId);
+  comparing = true;
+  draw();
+};
+compare.onkeydown = event => {
+  if (event.key !== ' ' && event.key !== 'Enter') return;
+  event.preventDefault();
+  comparing = true;
+  draw();
+};
+compare.onlostpointercapture = compare.onkeyup = compare.onblur = () => {
+  comparing = false;
+  draw();
+};
 play.onclick = () => {
   playing = !playing;
   play.textContent = playing ? 'Pause animation' : 'Play animation';
@@ -246,9 +331,17 @@ window.PhotoFlowPaintityImage = {
   exportStill() {
     const style = effect;
     if (source && active) {
-      const frame = PhotoProtection.composite(canvas, PhotoProtection.snapshot());
+      // Keep the live viewport small, but sample the working photo for stills.
+      let still = canvas;
+      if (style === smoky) {
+        still = document.createElement('canvas');
+        still.width = source.width;
+        still.height = source.height;
+        render(still.getContext('2d'), time, motion());
+      }
+      const frame = PhotoProtection.composite(still, PhotoProtection.snapshot());
       const save = blob => { if (blob) download(blob, 'png', style); };
-      if (frame === canvas) canvas.toBlob(save, 'image/png');
+      if (frame === still) still.toBlob(save, 'image/png');
       else frame.convertToBlob().then(save);
     }
   }
@@ -259,20 +352,20 @@ async function exportLoop(asVideo) {
   const status = $('paintityStatus');
   const marks = strokes, movement = motion();
   const style = effect;
-  const displacement = isDisplacement(style) ? displacementOptions() : undefined;
+  const settings = style === smoky ? smokyOptions() : isDisplacement(style) ? displacementOptions() : undefined;
   const protection = PhotoProtection.snapshot();
-  const underpainting = document.createElement('canvas');
-  underpainting.width = sample.width;
-  underpainting.height = sample.height;
-  underpainting.getContext('2d').drawImage(sample, 0, 0);
+  // The original image is immutable. Other effects reuse a mutable, scaled canvas.
+  const underpainting = style === smoky ? source : sample.cloneNode();
+  if (style !== smoky) underpainting.getContext('2d').drawImage(sample, 0, 0);
   status.textContent = asVideo ? 'Preparing video…' : 'Encoding GIF…';
   let video;
   try {
     if (asVideo) {
       const { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, CanvasSource, canEncodeVideo } =
         await import('./node_modules/mediabunny/dist/bundles/mediabunny.mjs');
-      const width = Math.max(2, Math.floor(underpainting.width/2)*2);
-      const height = Math.max(2, Math.floor(underpainting.height/2)*2);
+      const scale = Math.min(1, 1080 / Math.max(underpainting.width, underpainting.height));
+      const width = Math.max(2, Math.floor(underpainting.width*scale/2)*2);
+      const height = Math.max(2, Math.floor(underpainting.height*scale/2)*2);
       const frameRate = 24;
       const options = {width,height,frameRate};
       const mp4 = await canEncodeVideo('avc', options);
@@ -287,7 +380,7 @@ async function exportLoop(asVideo) {
       const count = duration*frameRate;
       for (let i=0;i<count;i++) {
         const time = i/frameRate;
-        render(context,time,movement,marks,underpainting,style,displacement);
+        render(context,time,movement,marks,underpainting,style,settings);
         PhotoProtection.apply(context, protection);
         await track.add(time,1/frameRate);
         if (i%4===0) {
@@ -309,13 +402,16 @@ async function exportLoop(asVideo) {
     const context = output.getContext('2d', { alpha: false, willReadFrequently: true });
     const encoder = GIFEncoder();
     const delay = 80, count = duration * 1000 / delay;
-    if (style !== 'paintity') render(context, 0, movement, marks, underpainting, style, displacement);
+    if (style !== 'paintity') {
+      render(context, 0, movement, marks, underpainting, style, settings);
+      PhotoProtection.apply(context, protection);
+    }
     const palettePixels = style !== 'paintity'
       ? context.getImageData(0, 0, width, height).data
       : underpainting.getContext('2d').getImageData(0, 0, underpainting.width, underpainting.height).data;
     const palette = quantize(palettePixels, 256);
     for (let i = 0; i < count; i++) {
-      render(context, i*delay/1000, movement, marks, underpainting, style, displacement);
+      render(context, i*delay/1000, movement, marks, underpainting, style, settings);
       PhotoProtection.apply(context, protection);
       const pixels = context.getImageData(0, 0, width, height).data;
       encoder.writeFrame(applyPalette(pixels, palette), width, height, i ? {delay} : {palette, delay, repeat:0});

@@ -131,6 +131,14 @@
     const copy = document.createElement('span');
     copy.className = 'brush-copy';
     while (button.firstChild) copy.appendChild(button.firstChild);
+    if (button.dataset.preview) {
+      const image = new Image();
+      image.className = 'brush-example';
+      image.alt = '';
+      image.src = button.dataset.preview;
+      button.append(image, copy);
+      continue;
+    }
     const canvas = document.createElement('canvas');
     canvas.className = 'brush-example';
     canvas.width = 64;

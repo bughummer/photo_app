@@ -1,3 +1,4 @@
+import { PhotoShader } from './photo-shader.mjs';
 import * as THREE from './node_modules/three/build/three.module.js';
 
 const fragmentShader = `
@@ -98,39 +99,15 @@ void main(){
   gl_FragColor=vec4(pigment,original.a);
 }`;
 
-export class TurbulentInk {
+export class TurbulentInk extends PhotoShader {
   constructor() {
-    this.renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true });
-    this.geometry = new THREE.PlaneGeometry(2, 2);
-    this.material = new THREE.ShaderMaterial({
-      vertexShader: 'varying vec2 uvImage; void main(){uvImage=uv; gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader,
-      uniforms: {
-        photo: {value:null}, loopPhase:{value:new THREE.Vector2()},
-        motion:{value:0}, aspect:{value:1},
-        liquidPattern:{value:0}, strength:{value:0}, center:{value:new THREE.Vector2(.5,.5)},
-        displacementMap:{value:null}, heightMap:{value:false}
-      }
+    super(fragmentShader, {
+      liquidPattern:{value:0}, strength:{value:0}, center:{value:new THREE.Vector2(.5,.5)},
+      displacementMap:{value:null}, heightMap:{value:false}
     });
-    this.scene = new THREE.Scene();
-    this.scene.add(new THREE.Mesh(this.geometry, this.material));
-    this.camera = new THREE.Camera();
   }
 
-  render(context, source, phase, motion, displacement) {
-    const uniforms = this.material.uniforms;
-    if (this.source !== source) {
-      uniforms.photo.value?.dispose();
-      uniforms.photo.value = new THREE.CanvasTexture(source);
-      this.source = source;
-    }
-    const { width, height } = context.canvas;
-    if (this.renderer.domElement.width !== width || this.renderer.domElement.height !== height) {
-      this.renderer.setSize(width, height, false);
-    }
-    uniforms.aspect.value = width / height;
-    uniforms.loopPhase.value.set(Math.cos(phase), Math.sin(phase));
-    uniforms.motion.value = motion;
+  configure(uniforms, displacement) {
     uniforms.liquidPattern.value = displacement?.pattern ?? 0;
     if (displacement) {
       uniforms.strength.value = displacement.strength;
@@ -142,10 +119,5 @@ export class TurbulentInk {
         this.map = displacement.map;
       }
     }
-    this.renderer.render(this.scene, this.camera);
-    context.setTransform(1,0,0,1,0,0);
-    context.globalAlpha = 1;
-    context.clearRect(0, 0, width, height);
-    context.drawImage(this.renderer.domElement, 0, 0);
   }
 }
