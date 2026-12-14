@@ -1,5 +1,5 @@
 globalThis.PhotoFlowEffects = Object.freeze({
-  modes: Object.freeze(['smear','swirl','bulge','disperse','paint','water','smoke','particle','fragment','wind','dissolve','glitch','mirror','pointcloud']),
+  modes: Object.freeze(['smear','swirl','bulge','disperse','paint','water','smoke','particle','fragment','wind','dissolve','glitch','mirror','pointcloud','nebula']),
   videoModes: Object.freeze(['smear','swirl','bulge','disperse','paint','water','smoke','glitch','mirror']),
   shader: `#version 300 es
     precision highp float;
@@ -9,6 +9,7 @@ globalThis.PhotoFlowEffects = Object.freeze({
     uniform int uUseBrushMask;
     uniform vec2 uResolution;
     uniform vec2 uCenter;
+    uniform vec2 uStrokeStart;
     uniform vec2 uDelta;
     uniform float uRadius;
     uniform float uStrength;
@@ -197,6 +198,31 @@ globalThis.PhotoFlowEffects = Object.freeze({
         float seam = smoothstep(paneWidth * 0.5 - 2.0, paneWidth * 0.5, abs(localX));
         vec3 glass = reflected.rgb * (1.0 - seam * 0.085);
         fragColor = vec4(mix(base.rgb, glass, clamp(falloff * uStrength * 1.35, 0.0, 1.0)), base.a);
+        return;
+      } else if (uMode == 14) {
+        vec4 base = texture(uImage, p / uResolution);
+        vec2 drag = uCenter - uStrokeStart;
+        float travel = length(drag);
+        if (travel < 1.0 || falloff <= 0.0) { fragColor = base; return; }
+        vec2 axis = drag / travel;
+        vec2 side = vec2(-axis.y, axis.x);
+        vec2 local = p - uStrokeStart;
+        vec2 q = vec2(dot(local, axis), dot(local, side)) / max(uRadius, 1.0);
+        float onset = smoothstep(0.0, 0.65, q.x);
+
+        // Fold the cross-section at the pickup point into nested, continuous ribbons.
+        vec2 field = q * vec2(0.72, 1.45) + uStrokeSeed * 0.13;
+        float bend = noise(field) * 2.0 - 1.0;
+        float fold = q.y + onset * (bend + 0.43 * sin(q.y * 5.0 + bend * 5.5 + q.x));
+        float bands = sin(fold * 16.0 + 2.0 * noise(field * 2.5));
+        vec2 pickup = uStrokeStart + uRadius * (side * fold + axis * (0.3 * bands - 0.18));
+        vec4 ink = texture(uStrokeImage, pickup / uResolution);
+        float crest = smoothstep(0.65, 0.99, bands);
+        float halo = smoothstep(0.05, 1.0, bands) * luminance(ink.rgb);
+        vec3 ribbon = ink.rgb * (0.78 + 0.3 * crest);
+        ribbon += halo * (0.12 + 0.45 * crest) * mix(ink.rgb, vec3(1.0), 0.35);
+        float coverage = onset * smoothstep(0.0, 0.7, falloff) * uStrength * ink.a;
+        fragColor = mix(base, vec4(ribbon, 1.0), clamp(coverage, 0.0, 1.0));
         return;
       }
       fragColor = texture(uImage, clamp(source / uResolution, vec2(0.0), vec2(1.0)));

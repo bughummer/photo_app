@@ -23,12 +23,12 @@ test('the effect picker groups all photo tools and keeps browsing separate from 
     effects: [...group.querySelectorAll('[data-brush]')].map(button => button.dataset.brush)
   })));
   assert.deepEqual(catalog, [
-    { title:'movementGroup', count:5, effects:['smear','swirl','bulge','water','mirror'] },
+    { title:'movementGroup', count:6, effects:['smear','swirl','bulge','water','nebula','mirror'] },
     { title:'particlesGroup', count:6, effects:['particle','fragment','disperse','pointcloud','wind','glitch'] },
     { title:'paintGroup', count:4, effects:['paint','dissolve','paintity','painterly'] },
     { title:'smokeGroup', count:6, effects:['smoke','smoky-dissolution','turbulent-ink','fractured','liquid-displacement','eroded'] }
   ]);
-  assert.equal(await page.locator('.brush img').evaluateAll(images => images.filter(i => i.naturalWidth).length), 21);
+  assert.equal(await page.locator('.brush img').evaluateAll(images => images.filter(i => i.naturalWidth).length), 22);
   await page.locator('#size').fill('206');
   await page.locator('#particlesGroup').press('Enter');
   assert.equal(await page.locator('.effect-group[open]').count(), 1);

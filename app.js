@@ -112,6 +112,7 @@
     gl.uniform1i(gl.getUniformLocation(effectProgram, 'uUseBrushMask'), state.brushTexture ? 1 : 0);
     gl.uniform2f(gl.getUniformLocation(effectProgram, 'uResolution'), canvas.width, canvas.height);
     gl.uniform2f(gl.getUniformLocation(effectProgram, 'uCenter'), point.x, point.y);
+    gl.uniform2f(gl.getUniformLocation(effectProgram, 'uStrokeStart'), state.strokeStart.x, state.strokeStart.y);
     gl.uniform2f(gl.getUniformLocation(effectProgram, 'uDelta'), delta.x, delta.y);
     gl.uniform1f(gl.getUniformLocation(effectProgram, 'uRadius'), state.size * canvas.width / canvas.getBoundingClientRect().width / 2);
     gl.uniform1f(gl.getUniformLocation(effectProgram, 'uStrength'), state.strength * power);
@@ -317,6 +318,7 @@
     state.lastDelta = null;
     state.strokeSeed = ++state.seed;
     state.pointer = pointFromEvent(event);
+    state.strokeStart = state.pointer;
     state.history.push({ texture: makeTexture(), particles: particles.snapshot() });
     copyTexture(textures[active], state.history.at(-1).texture);
     if (state.history.length > 8) gl.deleteTexture(state.history.shift().texture);
