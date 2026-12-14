@@ -14,31 +14,63 @@
     </header>
     <div class="workspace">
       <aside class="panel">
-        <div class="section-label">BRUSH</div>
-        <div class="brushes" role="group" aria-label="Brush type">
-          <button class="brush active" data-brush="smear"><strong>Fluid smear</strong><span>Pull color into soft trails</span></button>
-          <button class="brush" data-brush="swirl"><strong>Swirl</strong><span>Turn color into flowing arcs</span></button>
-          <button class="brush" data-brush="bulge"><strong>Bulge</strong><span>Push and stretch the image</span></button>
-          <button class="brush" data-brush="disperse"><strong>Disperse</strong><span>Scatter color into fragments</span></button>
-          <button class="brush" data-brush="paint"><strong>Paint pull</strong><span>Drag layered color with torn edges</span></button>
-          <button class="brush" data-brush="water"><strong>Water lens</strong><span>Refract with ripples and color split</span></button>
-          <button class="brush" data-brush="smoke"><strong>Smoke</strong><span>Pull color into translucent wisps</span></button>
-          <button class="brush" data-brush="particle"><strong>Particle bloom</strong><span>Scatter soft sparks of color</span></button>
-          <button class="brush" data-brush="fragment"><strong>Fragment field</strong><span>Scatter fine shards of the photo</span></button>
-          <button class="brush" data-brush="wind"><strong>Wind trails</strong><span>Stretch colors into soft motion</span></button>
-          <button class="brush" data-brush="dissolve"><strong>Painterly dissolve</strong><span>Break colors into loose paint marks</span></button>
-          <button class="brush" data-brush="glitch"><strong>Digital glitch</strong><span>Shift pixel blocks and color channels</span></button>
-          <button class="brush" data-brush="mirror"><strong>Mirror distortion</strong><span>Fold reflections through wavy glass</span></button>
-          <button class="brush" data-brush="pointcloud"><strong>Point cloud</strong><span>Lift image color into depth-spaced dots</span></button>
-          <button class="brush" data-brush="fractured"><strong>Turbulent Glass</strong><span>Look through a moving stream of water</span></button>
-          <button class="brush" data-brush="eroded"><strong>Eroded Identity</strong><span>Dissolve color into grain and ink</span></button>
-          <button class="brush" data-brush="paintity"><strong>Paintity</strong><span>Animate a photograph as flowing brushstrokes</span></button>
-          <button class="brush" data-brush="turbulent-ink"><strong>Turbulent Ink</strong><span>Let colors bleed into fine veins</span></button>
-          <button class="brush" data-brush="liquid-displacement"><strong>Liquid Displacement</strong><span>Refract a photo through ripples and liquid glass</span></button>
-          <button class="brush" data-brush="smoky-dissolution" data-preview="samples/smoke-thumb.webp"><strong>Smoky dissolution</strong><span>Brush photo colors into smoke</span></button>
-        </div>
+        <details class="effect-picker" id="effectPicker" open>
+          <summary><span class="section-label">EFFECTS</span><span id="currentEffect">Fluid smear</span></summary>
+          <details class="effect-group" name="effects" open>
+            <summary id="movementGroup">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7c7-8 12 8 20 0M2 12c7-8 12 8 20 0M2 17c7-8 12 8 20 0"/></svg>
+              Movement &amp; reflections
+            </summary>
+            <div class="brushes" role="group" aria-labelledby="movementGroup">
+              <button class="brush" data-brush="smear"><img src="samples/effects/smear.webp" alt=""><strong>Fluid smear</strong><span>Pull color into soft trails</span></button>
+              <button class="brush" data-brush="swirl"><img src="samples/effects/swirl.webp" alt=""><strong>Swirl</strong><span>Twist color into arcs</span></button>
+              <button class="brush" data-brush="bulge"><img src="samples/effects/bulge.webp" alt=""><strong>Bulge</strong><span>Push and stretch the image</span></button>
+              <button class="brush" data-brush="water"><img src="samples/effects/water.webp" alt=""><strong>Water lens</strong><span>Bend light through ripples</span></button>
+              <button class="brush" data-brush="mirror"><img src="samples/effects/mirror.webp" alt=""><strong>Mirror distortion</strong><span>Fold the image into reflections</span></button>
+            </div>
+          </details>
+          <details class="effect-group" name="effects">
+            <summary id="particlesGroup">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3"/><circle cx="14" cy="11" r="2.2"/><circle cx="6" cy="6" r="1.4"/><circle cx="18" cy="18" r="1.4"/><path d="M19 4h.1" stroke-width="3"/></svg>
+              Particles &amp; glitch
+            </summary>
+            <div class="brushes" role="group" aria-labelledby="particlesGroup">
+              <button class="brush" data-brush="particle"><img src="samples/effects/particle.webp" alt=""><strong>Particle bloom</strong><span>Scatter soft sparks of color</span></button>
+              <button class="brush" data-brush="fragment"><img src="samples/effects/fragment.webp" alt=""><strong>Fragment field</strong><span>Lift small shards of the photo</span></button>
+              <button class="brush" data-brush="disperse"><img src="samples/effects/disperse.webp" alt=""><strong>Disperse</strong><span>Break color into fragments</span></button>
+              <button class="brush" data-brush="pointcloud"><img src="samples/effects/pointcloud.webp" alt=""><strong>Point cloud</strong><span>Scatter dots at different depths</span></button>
+              <button class="brush" data-brush="wind"><img src="samples/effects/wind.webp" alt=""><strong>Wind trails</strong><span>Stretch color into fine strands</span></button>
+              <button class="brush" data-brush="glitch"><img src="samples/effects/glitch.webp" alt=""><strong>Digital glitch</strong><span>Shift pixels and split colors</span></button>
+            </div>
+          </details>
+          <details class="effect-group" name="effects">
+            <summary id="paintGroup">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 13 9-10a2.1 2.1 0 0 1 3 3l-10 9M11 15c1 5-4 6-9 6 3-2 1-6 5-8a4 4 0 0 1 4 2Z"/></svg>
+              Paint &amp; brushwork
+            </summary>
+            <div class="brushes" role="group" aria-labelledby="paintGroup">
+              <button class="brush" data-brush="paint"><img src="samples/effects/paint.webp" alt=""><strong>Paint pull</strong><span>Drag thick layers of color</span></button>
+              <button class="brush" data-brush="dissolve"><img src="samples/effects/dissolve.webp" alt=""><strong>Painterly dissolve</strong><span>Scatter loose brushstrokes</span></button>
+              <button class="brush" data-brush="paintity"><img src="samples/effects/paintity.webp" alt=""><strong>Paintity</strong><span>Animate flowing brushstrokes</span></button>
+              <button class="brush" data-brush="painterly"><img src="samples/paint-thumb.webp" alt=""><strong>Painterly</strong><span>Paint the entire photo</span></button>
+            </div>
+          </details>
+          <details class="effect-group" name="effects">
+            <summary id="smokeGroup">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-1 4-8 9-8 13a8 8 0 0 0 16 0c0-4-7-9-8-13Z"/><path d="M8 15a4 4 0 0 0 4 4"/></svg>
+              Smoke, ink &amp; glass
+            </summary>
+            <div class="brushes" role="group" aria-labelledby="smokeGroup">
+              <button class="brush" data-brush="smoke"><img src="samples/effects/smoke.webp" alt=""><strong>Smoke</strong><span>Pull color into soft wisps</span></button>
+              <button class="brush" data-brush="smoky-dissolution"><img src="samples/smoke-thumb.webp" alt=""><strong>Smoky dissolution</strong><span>Paint separate areas of smoke</span></button>
+              <button class="brush" data-brush="turbulent-ink"><img src="samples/effects/turbulent-ink.webp" alt=""><strong>Turbulent Ink</strong><span>Bleed color into fine veins</span></button>
+              <button class="brush" data-brush="fractured"><img src="samples/effects/fractured.webp" alt=""><strong>Turbulent Glass</strong><span>Refract through flowing water</span></button>
+              <button class="brush" data-brush="liquid-displacement"><img src="samples/effects/liquid-displacement.webp" alt=""><strong>Liquid Displacement</strong><span>Warp with ripples or glass</span></button>
+              <button class="brush" data-brush="eroded"><img src="samples/effects/eroded.webp" alt=""><strong>Eroded Identity</strong><span>Dissolve color into grain and ink</span></button>
+            </div>
+          </details>
+        </details>
         <div id="brushControls">
-        <div class="divider"></div>
         <label class="slider-label" for="size"><span>Brush size</span><output id="sizeValue">120 px</output></label>
         <input id="size" type="range" min="20" max="400" value="120">
         <label class="slider-label" for="strength"><span>Strength</span><output id="strengthValue">50%</output></label>
@@ -74,8 +106,30 @@
         <div id="fracturedImageControls" hidden></div>
         <div id="erodedImageControls" hidden></div>
         <div id="paintityControls" hidden>
+          <div id="painterlyControls" hidden>
+            <div class="paint-media" role="group" aria-label="Paint medium">
+              <button type="button" data-medium="oil"><img src="samples/oil.webp" alt="">Oil paint</button>
+              <button type="button" data-medium="gouache"><img src="samples/gouache.webp" alt="">Gouache</button>
+              <button type="button" data-medium="dry"><img src="samples/dry.webp" alt="">Dry brush</button>
+            </div>
+            <div class="paint-settings">
+              <div><label class="slider-label" for="paintSize">Stroke size <output id="paintSizeValue"></output></label>
+                <input id="paintSize" type="range" data-paint="size" min="1" max="100"></div>
+              <div><label class="slider-label" for="paintLength">Stroke length <output id="paintLengthValue"></output></label>
+                <input id="paintLength" type="range" data-paint="length" min="1" max="100"></div>
+              <div><label class="slider-label" for="paintDetail">Fine detail <output id="paintDetailValue"></output></label>
+                <input id="paintDetail" type="range" data-paint="detail" min="0" max="100"></div>
+              <div><label class="slider-label" for="paintTexture">Paint texture <output id="paintTextureValue"></output></label>
+                <input id="paintTexture" type="range" data-paint="texture" min="0" max="100"></div>
+              <div><label class="slider-label" for="paintAmount">Paint amount <output id="paintAmountValue"></output></label>
+                <input id="paintAmount" type="range" data-paint="amount" min="0" max="100"></div>
+            </div>
+            <p>Use <strong>Protect areas</strong> to keep details from the original photo.</p>
+            <button type="button" class="button" id="paintSmoke" disabled>Add smoke to painting</button>
+          </div>
           <div id="smokyControls" hidden>
             <div class="smoke-manager">
+              <label id="smokeBaseOption" hidden><input type="checkbox" id="smokeUsePaint"> Use Painterly as the base</label>
               <p>Paint a new area or tap a stroke to edit it. Each stroke keeps its settings.</p>
               <div class="smoke-row">
                 <select id="smokyArea" aria-label="Smoke area"></select>
@@ -143,7 +197,7 @@
           </div>
           <div id="otherMotion"><label class="slider-label" for="paintityMotion">Motion</label>
           <input id="paintityMotion" type="range" min="0" max="100" value="55"></div>
-          <div class="fracture-actions">
+          <div class="fracture-actions" id="animationActions">
             <button id="paintityPlay" class="button" disabled>Pause animation</button>
             <button id="paintityGif" class="button" disabled>Export GIF</button>
             <button id="paintityVideo" class="button" disabled>Export video</button>
@@ -170,12 +224,18 @@
           </div>
         </div>
         <div id="empty" class="empty"><div class="empty-mark">✳</div><h2>Make an image move.</h2><p>Open an image, then drag across it with a movement brush.</p><button id="openEmpty" class="button primary">Choose an image</button>
-          <button id="trySmoke" class="button"><img src="samples/smoke-thumb.webp" alt="">Try smoky dissolution</button><p class="formats">JPG, PNG, WEBP · processed locally on your device</p></div>
+          <div class="try-effects">
+            <button id="tryPaint" class="button"><img src="samples/paint-thumb.webp" alt="">Try Painterly</button>
+            <button id="trySmoke" class="button"><img src="samples/smoke-thumb.webp" alt="">Try smoky dissolution</button>
+          </div><p class="formats">JPG, PNG, WEBP · processed locally on your device</p></div>
         <div id="cursor" class="cursor" hidden></div>
+        <div id="paintStatus" role="status" hidden></div>
         <div id="smokyActions" class="stage-actions" hidden>
           <button id="smokyCompare" class="button">Hold for original</button>
           <button id="smokyVariation" class="button">New variation</button>
           <button id="smokyReset" class="button">Reset area</button>
+          <button id="paintVariation" class="button" hidden>New variation</button>
+          <button id="paintReset" class="button" hidden>Reset paint</button>
         </div>
         <div id="brushActions" class="stage-actions"><button id="undo" class="button" disabled>Undo</button><button id="reset" class="button" disabled>Reset image</button></div>
       </section>
@@ -184,7 +244,6 @@
     <input id="brushFile" type="file" accept="image/png" hidden>
   </main>
   <script src="particles.js"></script>
-  <script src="brush-examples.js"></script>
   <script src="effects.js"></script>
   <script src="protection.js"></script>
   <script src="app.js"></script>

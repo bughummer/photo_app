@@ -379,21 +379,23 @@
 
   for (const id of ['openTop','openEmpty']) $(id).addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', event => { loadImage(event.target.files[0]); event.target.value = ''; });
-  $('trySmoke').addEventListener('click', async () => {
-    $('trySmoke').disabled = true;
+  async function loadExample(brush) {
+    $('tryPaint').disabled = $('trySmoke').disabled = true;
     try {
       const response = await fetch('samples/portrait.webp');
       if (!response.ok) throw new Error('Portrait unavailable');
       const file = await response.blob();
       if (state.ready) return;
-      document.querySelector('[data-brush="smoky-dissolution"]').click();
-      await loadImage(file, true);
+      document.querySelector('[data-brush="' + brush + '"]').click();
+      await loadImage(file, brush === 'smoky-dissolution');
     } catch (error) {
       alert('Could not load the sample. ' + error.message);
     } finally {
-      $('trySmoke').disabled = false;
+      $('tryPaint').disabled = $('trySmoke').disabled = false;
     }
-  });
+  }
+  $('trySmoke').addEventListener('click', () => loadExample('smoky-dissolution'));
+  $('tryPaint').addEventListener('click', () => loadExample('painterly'));
   let pendingBrushUpdate = 0;
   $('shapeSeed').value = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000000;
   const scheduleGeneratedBrush = () => {
@@ -445,10 +447,33 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }, 'image/png');
   });
-  document.querySelectorAll('[data-brush]').forEach(button => button.addEventListener('click', () => {
+  const picker = $('effectPicker');
+  const effects = picker.querySelectorAll('[data-brush]');
+  const compactPicker = matchMedia('(max-width:720px)');
+  if (compactPicker.matches) picker.querySelector('.effect-group').open = false;
+  for (const group of picker.querySelectorAll('.effect-group')) {
+    const count = document.createElement('span');
+    count.className = 'effect-count';
+    count.setAttribute('aria-hidden', 'true');
+    count.textContent = group.querySelectorAll('[data-brush]').length;
+    group.querySelector('summary').append(count);
+  }
+  function selectEffect(button) {
     state.brush = button.dataset.brush;
-    document.querySelectorAll('[data-brush]').forEach(item => item.classList.toggle('active', item === button));
-  }));
+    for (const item of effects) item.setAttribute('aria-pressed', item === button);
+    $('currentEffect').textContent = button.querySelector('strong').textContent;
+    // The sample shortcuts and “Add smoke to painting” can select a hidden effect.
+    button.closest('.effect-group').open = true;
+    if (compactPicker.matches) {
+      picker.open = false;
+      picker.querySelector('summary').focus({preventScroll:true});
+      stage.scrollIntoView({block:'start'});
+    }
+  }
+  for (const button of effects) {
+    button.setAttribute('aria-pressed', button.dataset.brush === state.brush);
+    button.addEventListener('click', () => selectEffect(button));
+  }
   $('showGrid').addEventListener('change', event => particles.setGridVisible(event.target.checked));
   $('size').addEventListener('input', event => { state.size = Number(event.target.value); $('sizeValue').value = `${state.size} px`; });
   $('strength').addEventListener('input', event => { state.strength = Number(event.target.value) / 100; $('strengthValue').value = `${event.target.value}%`; });
@@ -477,7 +502,7 @@
     if (!state.ready) return;
     if (state.brush === 'fractured' && window.PhotoFlowFracturedImage) { window.PhotoFlowFracturedImage.exportStill(); return; }
     if (state.brush === 'eroded' && window.PhotoFlowErodedImage) { window.PhotoFlowErodedImage.exportStill(); return; }
-    if (['paintity', 'turbulent-ink', 'liquid-displacement', 'smoky-dissolution'].includes(state.brush) && window.PhotoFlowPaintityImage) { window.PhotoFlowPaintityImage.exportStill(); return; }
+    if (['paintity', 'turbulent-ink', 'liquid-displacement', 'smoky-dissolution', 'painterly'].includes(state.brush) && window.PhotoFlowPaintityImage) { window.PhotoFlowPaintityImage.exportStill(); return; }
     stopMotion();
     particles.stop();
     draw();

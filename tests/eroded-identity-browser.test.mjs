@@ -20,6 +20,7 @@ test('Eroded Identity animates image, scrubs video, and exports with audio', { t
     const errors=[]; page.on('pageerror',error=>errors.push(error.message));
     await page.goto(`http://127.0.0.1:${port}/`);
     await page.locator('#file').setInputFiles(path.join(root,'tests/fixtures/still.png'));
+    await page.click('#smokeGroup');
     await page.locator('[data-brush="eroded"]').click();
     await page.waitForFunction(()=>document.querySelector('#erodedImageControls .fracture-status')?.textContent.includes('ready'),null,{timeout:5000}).catch(async error=>{throw new Error(`${error.message}; status=${await page.locator('#erodedImageControls .fracture-status').textContent()}; errors=${errors.join('|')}`)});
     if (process.env.FRACTURED_DEBUG_PNG) await page.locator('#stage').screenshot({path:process.env.FRACTURED_DEBUG_PNG});
@@ -84,6 +85,7 @@ test('Eroded Identity animates image, scrubs video, and exports with audio', { t
     assert.ok(await page.locator('#fracturedCanvas').isVisible(),'Turbulent Glass remains selectable');
     await page.locator('[data-brush="eroded"]').click();
     assert.ok(await page.locator('#erodedCanvas').isVisible(),'Eroded Identity remains selectable after switching');
+    await page.click('#movementGroup');
     await page.locator('[data-brush="smear"]').click();
     assert.ok(await page.locator('#brushControls').isVisible(),'original brush controls return');
     await page.goto(`http://127.0.0.1:${port}/video.html`);

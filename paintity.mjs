@@ -1,6 +1,7 @@
 import { TurbulentInk } from './turbulent-ink.mjs';
 import { SmokyDissolution } from './smoky-dissolution.mjs';
 import { createSmokeEditor } from './smoke-editor.mjs';
+import { createPainterlyEditor } from './painterly-editor.mjs';
 import { liquidMap } from './liquid-maps.mjs';
 
 const $ = id => document.getElementById(id);
@@ -14,8 +15,10 @@ const duration = 4;
 let source, active = false, playing = true, exporting = false;
 let effect, ink, smoke;
 const smoky = 'smoky-dissolution';
+const painterly = 'painterly';
 let comparing = false;
 const smokeEditor = createSmokeEditor(draw, () => time/duration * Math.PI * 2);
+const painter = createPainterlyEditor(draw);
 let liquidCenter = {x:.5,y:.5};
 let customMap, mapLoad = 0;
 const isDisplacement = style => style === 'liquid-displacement';
@@ -45,6 +48,11 @@ function fit() {
 new ResizeObserver(fit).observe(stage);
 
 function prepare() {
+  if (effect === painterly) {
+    canvas.width = source.width;
+    canvas.height = source.height;
+    return;
+  }
   if (effect === smoky) {
     smoke ??= new SmokyDissolution();
     const scale = Math.min(1, 768 / Math.max(source.width, source.height));
@@ -93,7 +101,7 @@ function prepare() {
   }
 }
 
-function render(context, seconds, motion, marks = strokes, underpainting = effect === smoky ? source : sample, style = effect, options) {
+function render(context, seconds, motion, marks = strokes, underpainting = effect === smoky ? painter.smokeBase : sample, style = effect, options) {
   const phase = seconds / duration * Math.PI * 2;
   if (style === smoky) {
     smoke.render(context, underpainting, phase, motion, options ?? smokeEditor.areas);
@@ -137,9 +145,10 @@ const motion = () => Number($('paintityMotion').value) / 100;
 function draw() {
   if (!active || !source) return;
   if (effect === smoky) $('smokySelection').style.visibility = comparing ? 'hidden' : '';
-  if (comparing) {
+  if (comparing || effect === painterly) {
+    const image = comparing ? source : painter.image ?? source;
     preview.clearRect(0, 0, canvas.width, canvas.height);
-    preview.drawImage(source, 0, 0, canvas.width, canvas.height);
+    preview.drawImage(image, 0, 0, canvas.width, canvas.height);
     return;
   }
   render(preview, time, motion());
@@ -166,42 +175,44 @@ function sync() {
   fit();
   draw();
   epoch = performance.now()-time*1000;
-  if (playing) frame = requestAnimationFrame(tick);
+  if (playing && effect !== painterly) frame = requestAnimationFrame(tick);
 }
 for (const button of document.querySelectorAll('[data-brush]')) button.addEventListener('click', () => {
   const selected = button.dataset.brush;
-  const next = selected === 'paintity' || selected === 'turbulent-ink' || isDisplacement(selected) || selected === smoky;
+  const painting = selected === painterly;
+  const next = selected === 'paintity' || selected === 'turbulent-ink' || isDisplacement(selected) || selected === smoky || painting;
   if (effect === selected || (!active && !next)) return;
   comparing = false;
   effect = selected;
   active = next;
   $('paintityBrushControls').hidden = selected !== 'paintity';
   const liquid = isDisplacement(selected), dissolving = selected === smoky;
-  $('smokyControls').hidden = $('smokyActions').hidden = !dissolving;
-  $('brushActions').hidden = $('otherMotion').hidden = dissolving;
+  $('smokyControls').hidden = $('smokyVariation').hidden = $('smokyReset').hidden = !dissolving;
+  $('painterlyControls').hidden = $('paintVariation').hidden = $('paintReset').hidden = !painting;
+  $('animationActions').hidden = $('paintityStatus').hidden = painting;
+  $('smokyActions').hidden = !(painting || dissolving);
+  $('brushActions').hidden = $('otherMotion').hidden = painting || dissolving;
+  painter.activate(painting);
   smokeEditor.activate(dissolving);
   if (!exporting) $('paintityStatus').textContent = '';
   $('liquidControls').hidden = !liquid;
   canvas.classList.toggle('positionable', canPosition());
   canvas.tabIndex = canPosition() ? 0 : -1;
   canvas.setAttribute('aria-label', liquid ? 'Liquid Displacement preview. Drag or use arrow keys to position the effect.' :
+    painting ? 'Full photo painting preview' :
     dissolving ? 'Paint a new smoke area or select a stroke. Use arrows to move the brush and Space to paint.' :
     selected === 'turbulent-ink' ? 'Animated Turbulent Ink preview' : 'Animated Paintity preview');
   panel.hidden = !active;
   stage.classList.toggle('paintity-active', active);
   $('brushControls').hidden = active || stage.matches('.fractured-active, .eroded-active');
   stage.classList.toggle('smoky-active', dissolving);
-  if (dissolving) {
-    if (matchMedia('(max-width:720px)').matches) {
-      button.parentElement.scrollLeft = button.offsetLeft;
-      stage.scrollIntoView({block:'start'});
-    } else button.scrollIntoView({block:'start'});
-  }
+  stage.classList.toggle('painterly-active', painting);
   if (active && source) prepare();
   sync();
 });
 window.addEventListener('photo-flow:image-loaded', event => {
   source = event.detail.source;
+  painter.load(source);
   smokeEditor.load(source, event.detail.smokeExample);
   comparing = false;
   liquidCenter = {x:.5,y:.5};
@@ -309,7 +320,8 @@ window.PhotoFlowPaintityImage = {
     const style = effect;
     if (source && active) {
       // Keep the live viewport small, but sample the working photo for stills.
-      let still = canvas;
+      let still = style === painterly ? painter.image : canvas;
+      if (!still) return;
       if (style === smoky) {
         still = document.createElement('canvas');
         still.width = source.width;
@@ -324,7 +336,7 @@ window.PhotoFlowPaintityImage = {
   }
 };
 async function exportLoop(asVideo) {
-  if (!source || !active || exporting) return;
+  if (!source || !active || exporting || effect === painterly) return;
   exporting = gif.disabled = videoExport.disabled = true;
   const status = $('paintityStatus');
   const marks = strokes, movement = motion();
@@ -332,7 +344,7 @@ async function exportLoop(asVideo) {
   const settings = style === smoky ? smokeEditor.areas.snapshot() : isDisplacement(style) ? displacementOptions() : undefined;
   const protection = PhotoProtection.snapshot();
   // The original image is immutable. Other effects reuse a mutable, scaled canvas.
-  const underpainting = style === smoky ? source : sample.cloneNode();
+  const underpainting = style === smoky ? painter.smokeBase : sample.cloneNode();
   if (style !== smoky) underpainting.getContext('2d').drawImage(sample, 0, 0);
   status.textContent = asVideo ? 'Preparing video…' : 'Encoding GIF…';
   let video;

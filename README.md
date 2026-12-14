@@ -2,9 +2,34 @@
 
 Photo Flow Studio is a local photo and video editor for moving color and animating still images.
 
+## Photo effects
+
+Open **Effects** to browse the 21 photo effects. Each thumbnail shows the effect on the same sample portrait. Opening a group leaves your current effect and settings in place. Choose a thumbnail to switch effects.
+
+| Group | Effects |
+| --- | --- |
+| Movement & reflections | Fluid smear, Swirl, Bulge, Water lens, Mirror distortion |
+| Particles & glitch | Particle bloom, Fragment field, Disperse, Point cloud, Wind trails, Digital glitch |
+| Paint & brushwork | Paint pull, Painterly dissolve, Paintity, Painterly |
+| Smoke, ink & glass | Smoke, Smoky dissolution, Turbulent Ink, Turbulent Glass, Liquid Displacement, Eroded Identity |
+
+The **Effects** heading shows the selected effect. Collapse it to make room for the controls. On a phone, the list closes automatically after you pick an effect. Tap **Effects** below the photo to reopen it.
+
+## Painterly
+
+Open a photo and choose **Painterly** under **Paint & brushwork**, or choose **Try Painterly** on the start screen. The editor paints the entire image automatically. Broad strokes establish the main shapes and finer strokes follow contrasting edges. The colors come from your photo.
+
+- **Oil paint** uses layered strokes with raised ridges. **Gouache** uses shorter, flatter blocks of color. **Dry brush** leaves fine gaps between the bristles.
+- **Stroke size** and **Stroke length** control the marks. Increase **Fine detail** to preserve features such as eyes and small lettering. **Paint texture** adjusts the light on the paint surface. **Paint amount** blends the painting with the original.
+- **New variation** rearranges the strokes. **Reset paint** restores the selected medium's starting settings. Use **Hold for original** to compare and **Protect areas** to keep parts of the photo unchanged.
+
+Choose **Export PNG** to save a still at the working resolution, up to 1800 pixels on the long side. Painting runs locally in a background worker. Export becomes available once the latest adjustments finish.
+
+To animate part of the painting, choose **Add smoke to painting**. In Smoky dissolution, toggle **Use Painterly as the base** to switch between the painting and the photo. Editing the painting keeps your existing smoke strokes and their settings. Opening a different image clears the strokes and the painted base.
+
 ## Smoky dissolution
 
-Open an image and select **Smoky dissolution** at the end of the brush list. Your photo starts untouched. To explore a finished example, select **Try smoky dissolution** on the start screen. It opens an AI-generated portrait with two editable strokes.
+Open an image and select **Smoky dissolution** under **Smoke, ink & glass**. Your photo starts untouched. To explore a finished example, select **Try smoky dissolution** on the start screen. It opens an AI-generated portrait with two editable strokes.
 
 1. Set **Next brush size** and tap or drag on the photo. Each stroke creates a numbered area. Smoke draws color from the photo and stays within the brush marks. Where strokes cross, the first stroke keeps its pixels.
 2. Adjust **Wisp size**, **Wind angle**, **Trail length**, **Smoke density**, **Dissolve** and **Motion** for the selected area. **New variation** changes its pattern. **Pause area** holds it at the current frame while the other areas move.
@@ -23,7 +48,7 @@ Open a photo, choose **Protect areas**, then click or drag over the pixels you w
 
 Install Node.js 20 or newer, then run `npm install` and `npm start` to open the Electron desktop app. For a browser preview, run `npm run web` and visit `http://127.0.0.1:4173`. Use **Video Studio** in the header or open `http://127.0.0.1:4173/video.html` for Stage 1 video editing.
 
-Open a JPG, PNG, or WebP image. Drag across it with a mouse or finger using Fluid smear, Swirl, Bulge, Disperse, Paint pull, Water lens, Smoke, Particle bloom, Fragment field, Wind trails, Painterly dissolve, Digital glitch, Mirror distortion, or Point cloud. Each brush has a small illustrated preview beside its name. Paint pull draws broad directional patches with broken edges from the image's existing colors. Water lens bends the image into ripples and adds subtle color separation. Smoke drags source colors into soft wisps. Particle bloom scatters soft sparks of source color. Fragment field lifts small irregular shards with an optional perspective grid. Wind trails follows the drag with fading strands. Painterly dissolve layers curved bristles of different lengths and widths. Digital glitch shifts bands of pixels and splits color channels. Mirror distortion folds nearby details into vertical reflections. Point cloud scatters round, depth-scaled dots. Adjust brush size and strength. Keep moving lets strokes, fibers, fragments, paint marks, and cloud points continue briefly after release; switch it off to stop at release. Undo, Reset image, and Export PNG are available.
+Open a JPG, PNG, or WebP image. Drag across it with a mouse or finger using Fluid smear, Swirl, Bulge, Disperse, Paint pull, Water lens, Smoke, Particle bloom, Fragment field, Wind trails, Painterly dissolve, Digital glitch, Mirror distortion, or Point cloud. Paint pull draws broad directional patches with broken edges from the image's existing colors. Water lens bends the image into ripples and adds subtle color separation. Smoke drags source colors into soft wisps. Particle bloom scatters soft sparks of source color. Fragment field lifts small irregular shards with an optional perspective grid. Wind trails follows the drag with fading strands. Painterly dissolve layers curved bristles of different lengths and widths. Digital glitch shifts bands of pixels and splits color channels. Mirror distortion folds nearby details into vertical reflections. Point cloud scatters round, depth-scaled dots. Adjust brush size and strength. Keep moving lets strokes, fibers, fragments, paint marks, and cloud points continue briefly after release; switch it off to stop at release. Undo, Reset image, and Export PNG are available.
 
 ## Brush shapes
 

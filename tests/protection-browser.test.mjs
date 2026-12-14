@@ -32,7 +32,10 @@ test('protection survives brush changes and PNG export without the editing tint'
   },data);
   const original = await center(readFileSync('tests/fixtures/still.png','base64'));
   for (const mode of await page.locator('[data-brush]').evaluateAll(items => items.map(item => item.dataset.brush))) {
-    await page.click('[data-brush="' + mode + '"]');
+    const effect = page.locator('[data-brush="' + mode + '"]');
+    if (await effect.isHidden()) await page.locator('.effect-group').filter({has:effect}).locator('summary').click();
+    await effect.click();
+    assert.equal(await effect.getAttribute('aria-pressed'), 'true', mode);
     await page.mouse.move(x-40,y);
     await page.mouse.down();
     await page.mouse.move(x+40,y,{steps:4});

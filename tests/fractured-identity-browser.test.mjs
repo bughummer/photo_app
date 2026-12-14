@@ -20,6 +20,7 @@ test('Turbulent Glass animates image, scrubs video, and exports with audio', { t
     const errors=[]; page.on('pageerror',error=>errors.push(error.message));
     await page.goto(`http://127.0.0.1:${port}/`);
     await page.locator('#file').setInputFiles(path.join(root,'tests/fixtures/still.png'));
+    await page.click('#smokeGroup');
     await page.locator('[data-brush="fractured"]').click();
     await page.waitForFunction(()=>document.querySelector('.fracture-status')?.textContent.includes('ready'),null,{timeout:30000});
     if (process.env.FRACTURED_DEBUG_PNG) await page.locator('#stage').screenshot({path:process.env.FRACTURED_DEBUG_PNG});
