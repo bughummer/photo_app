@@ -4,16 +4,18 @@ Photo Flow Studio is a local photo and video editor for moving color and animati
 
 ## Photo effects
 
-Open **Effects** to browse the 21 photo effects. Each thumbnail shows the effect on the same sample portrait. Opening a group leaves your current effect and settings in place. Choose a thumbnail to switch effects.
+Open **Effects** to browse the 23 photo effects. Each thumbnail shows the effect on the same sample portrait. Opening a group leaves your current effect and settings in place. Choose a thumbnail to switch effects.
 
 | Group | Effects |
 | --- | --- |
-| Movement & reflections | Fluid smear, Swirl, Bulge, Water lens, Mirror distortion |
+| Movement & reflections | Fluid smear, Swirl, Bulge, Water lens, Nebula ribbons, Nebula touch, Mirror distortion |
 | Particles & glitch | Particle bloom, Fragment field, Disperse, Point cloud, Wind trails, Digital glitch |
 | Paint & brushwork | Paint pull, Painterly dissolve, Paintity, Painterly |
 | Smoke, ink & glass | Smoke, Smoky dissolution, Turbulent Ink, Turbulent Glass, Liquid Displacement, Eroded Identity |
 
 The **Effects** heading shows the selected effect. Collapse it to make room for the controls. On a phone, the list closes automatically after you pick an effect. Tap **Effects** below the photo to reopen it.
+
+Click or tap with **Nebula touch** to marble the colors under the brush. Hold and paint to cover a larger area. Each stroke stops at release. For a long, fading trail, choose **Nebula ribbons** and drag outward from a colorful edge.
 
 ## Painterly
 

@@ -27,6 +27,7 @@
               <button class="brush" data-brush="bulge"><img src="samples/effects/bulge.webp" alt=""><strong>Bulge</strong><span>Push and stretch the image</span></button>
               <button class="brush" data-brush="water"><img src="samples/effects/water.webp" alt=""><strong>Water lens</strong><span>Bend light through ripples</span></button>
               <button class="brush" data-brush="nebula"><img src="samples/effects/nebula.webp" alt=""><strong>Nebula ribbons</strong><span>Drag from inside an edge to shape a marbled wake</span></button>
+              <button class="brush" data-brush="nebula-touch"><img src="samples/effects/nebula-touch.webp" alt=""><strong>Nebula touch</strong><span>Tap or paint to marble local colors</span></button>
               <button class="brush" data-brush="mirror"><img src="samples/effects/mirror.webp" alt=""><strong>Mirror distortion</strong><span>Fold the image into reflections</span></button>
             </div>
           </details>
@@ -100,9 +101,11 @@
         <label class="slider-label mask-label" for="maskSource"><span>Use image</span></label>
         <select id="maskSource" disabled><option value="alpha">Transparency</option><option value="dark">Dark areas</option><option value="light">Light areas</option></select>
         <div class="shape-actions"><button id="saveBrush" class="button" disabled>Save brush PNG</button><button id="clearBrush" class="button" disabled>Use round</button></div>
-        <div class="divider"></div>
-        <label class="toggle-row" for="keepMoving"><span><strong>Keep moving</strong><small>Motion continues after release</small></span><input id="keepMoving" type="checkbox" checked><i aria-hidden="true"></i></label>
-        <p class="hint">Drag on the image with a mouse or finger. Try a quick stroke to give the image momentum.</p>
+        <div id="brushMotion">
+          <div class="divider"></div>
+          <label class="toggle-row" for="keepMoving"><span><strong>Keep moving</strong><small>Motion continues after release</small></span><input id="keepMoving" type="checkbox" checked><i aria-hidden="true"></i></label>
+          <p class="hint">Drag on the image with a mouse or finger. Try a quick stroke to give the image momentum.</p>
+        </div>
         </div>
         <div id="fracturedImageControls" hidden></div>
         <div id="erodedImageControls" hidden></div>

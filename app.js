@@ -337,8 +337,9 @@
     const delta = { x: point.x - state.pointer.x, y: point.y - state.pointer.y };
     const distance = Math.hypot(delta.x, delta.y);
     if (distance > 0.01) state.direction = { x: delta.x / distance, y: delta.y / distance };
-    // Nebula redraws the complete pull from the stroke snapshot.
-    const steps = state.brush === 'nebula' ? 1 : Math.max(1, Math.ceil(distance / Math.max(1, brushRadius() * 0.36)));
+    // Both Nebula shaders cover the segment in one pass. Custom touch masks use individual dabs.
+    const wholeSegment = state.brush === 'nebula' || (state.brush === 'nebula-touch' && !state.brushTexture);
+    const steps = wholeSegment ? 1 : Math.max(1, Math.ceil(distance / Math.max(1, brushRadius() * 0.36)));
     for (let i = 1; i <= steps; i++) {
       const sample = { x: state.pointer.x + delta.x * i / steps, y: state.pointer.y + delta.y * i / steps };
       const stepDelta = { x: delta.x / steps, y: delta.y / steps };
@@ -360,7 +361,7 @@
   function endStroke() {
     if (!state.dragging) return;
     state.dragging = false;
-    if (!['particle','fragment','wind','dissolve','pointcloud'].includes(state.brush) && $('keepMoving').checked && state.lastDelta && Math.hypot(state.lastDelta.x, state.lastDelta.y) > 1) {
+    if (!['particle','fragment','wind','dissolve','pointcloud','nebula-touch'].includes(state.brush) && $('keepMoving').checked && state.lastDelta && Math.hypot(state.lastDelta.x, state.lastDelta.y) > 1) {
       state.momentum = { point: { ...state.pointer }, delta: { ...state.lastDelta }, life: 0 };
     }
     state.lastDelta = null;
@@ -467,8 +468,9 @@
     group.querySelector('summary').append(count);
   }
   function selectEffect(button) {
-    if (button.dataset.brush === 'nebula' || state.brush === 'nebula') stopMotion();
+    if (button.dataset.brush.startsWith('nebula') || state.brush === 'nebula') stopMotion();
     state.brush = button.dataset.brush;
+    $('brushMotion').hidden = state.brush === 'nebula-touch';
     for (const item of effects) item.setAttribute('aria-pressed', item === button);
     $('currentEffect').textContent = button.querySelector('strong').textContent;
     // The sample shortcuts and “Add smoke to painting” can select a hidden effect.
