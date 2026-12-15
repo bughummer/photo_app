@@ -35,8 +35,85 @@ globalThis.PhotoFlowEffects = Object.freeze({
       float wave = sin(dot(p, vec2(0.04, 0.023)) + flow * 5.0 - uSeed * 0.09);
       return broad * 0.7 + fine * 0.2 + wave * 0.18;
     }
+    // Backtrace a whole pull through successively smaller eddies. Sampling
+    // the stroke snapshot keeps the fine folds sharp as the pointer moves.
+    vec4 nebula(vec2 p) {
+      vec4 base = texture(uStrokeImage, p / uResolution);
+      vec2 drag = uCenter - uStrokeStart;
+      float travel = length(drag);
+      if (travel < 1.0) return base;
+
+      vec2 axis = drag / travel;
+      vec2 side = vec2(-axis.y, axis.x);
+      mat2 frame = mat2(axis, side);
+      vec2 q = (p - uStrokeStart) * frame / uRadius;
+      float extent = travel / uRadius;
+      float t = q.x / extent;
+      if (t <= 0.0 || t >= 1.0 || abs(q.y) >= 1.0) return base;
+      float envelope = smoothstep(0.0, 0.48, extent) * (1.0 - smoothstep(0.68, 1.0, abs(q.y)));
+      if (uUseBrushMask == 1) {
+        vec2 maskUV = vec2(t, q.y * 0.5 + 0.5);
+        envelope *= texture(uBrushMask, maskUV).a;
+      }
+
+      float onset = smoothstep(0.0, 0.28, t);
+      float tail = smoothstep(0.28, 0.83, t);
+      float phase = uStrokeSeed * 0.73;
+      vec2 flow = vec2(q.x * 0.94, q.y);
+      vec2 plume = flow;
+      float scale = 1.0;
+      float amplitude = onset * (0.65 + 0.7 * uStrength);
+      for (int i = 0; i < 6; i++) {
+        vec2 v = flow * scale;
+        float swirl = sin(v.x * 3.7 + phase) * cos(v.y * 3.4 - phase);
+        flow.y += amplitude * (0.32 * swirl + 0.13 * sin(v.x * 2.9 + v.y * 2.1)) / scale;
+        flow.x += amplitude * 0.32 * cos(flow.y * scale * 4.1 + v.x * 1.2 + phase) / scale;
+        if (i == 1) plume = flow;
+        scale *= 2.15;
+        amplitude *= 0.90;
+        phase += 2.37;
+      }
+
+      vec2 offset = flow - vec2(0.42 * extent, 0.12);
+      float curl = 2.2 * onset * exp(-dot(offset, offset) * 3.8);
+      float across = (flow.y + offset.x * sin(curl) + offset.y * (cos(curl) - 1.0))
+                     * (1.0 + 0.8 * tail);
+      float along = 0.32 * (1.0 - exp(-q.x)) + (flow.x - q.x * 0.94) * 0.56;
+      vec2 pickup = vec2(mix(q.x, along, onset), across);
+      vec2 uv = (uStrokeStart + frame * pickup * uRadius) / uResolution;
+      vec4 ink = texture(uStrokeImage, uv);
+      vec2 spread = side * (0.025 + 0.06 * tail) * uRadius / uResolution;
+      vec4 haze = (texture(uStrokeImage, uv + spread) + texture(uStrokeImage, uv - spread)) * 0.5;
+      float edge = abs(luminance(ink.rgb) - luminance(haze.rgb));
+      // Keep the pigment dense near the subject, then separate it into
+      // translucent filaments with soft, source-colored light around them.
+      float ridge = 0.5 + 0.5 * cos(across * 28.0 + along * 12.0);
+      float veins = pow(ridge, 6.0);
+      vec3 color = mix(ink.rgb, haze.rgb, 0.45 * tail);
+      float light = 0.24 * veins + 0.75 * edge;
+      color += onset * (color * (1.0 - color) * light * 2.0 + haze.rgb * 0.13);
+      float strand = smoothstep(0.12, 0.94, ridge);
+      float density = mix(1.0, 0.035 + 0.22 * strand + 0.36 * veins + 0.3 * edge, sqrt(tail));
+      float fade = 1.0 - smoothstep(0.60, 1.0, t);
+      // A softer pass follows just the large eddies beyond the sharp folds.
+      vec2 mistUV = (uStrokeStart + frame * vec2(0.12, plume.y) * uRadius) / uResolution;
+      vec4 mist = (texture(uStrokeImage, mistUV) * 2.0 + texture(uStrokeImage, mistUV + spread)
+                   + texture(uStrokeImage, mistUV - spread)) * 0.25;
+      float veil = tail * (1.0 - smoothstep(0.74, 1.0, t)) * 0.24;
+      float amount = envelope * (1.0 - pow(1.0 - uStrength, 4.0));
+      float pigment = fade * density * ink.a;
+      float smoke = veil * mist.a * luminance(mist.rgb);
+      float opacity = (pigment + smoke * (1.0 - pigment)) * amount;
+      vec3 lightColor = mix(color * pigment, mist.rgb, smoke) * amount;
+      float alpha = opacity + base.a * (1.0 - opacity);
+      return vec4((lightColor + base.rgb * base.a * (1.0 - opacity)) / max(alpha, 0.0001), alpha);
+    }
     void main() {
       vec2 p = gl_FragCoord.xy;
+      if (uMode == 14) {
+        fragColor = nebula(p);
+        return;
+      }
       vec2 diff = p - uCenter;
       float d = length(diff);
       float falloff = pow(max(0.0, 1.0 - d / max(1.0, uRadius)), 1.7);
@@ -198,31 +275,6 @@ globalThis.PhotoFlowEffects = Object.freeze({
         float seam = smoothstep(paneWidth * 0.5 - 2.0, paneWidth * 0.5, abs(localX));
         vec3 glass = reflected.rgb * (1.0 - seam * 0.085);
         fragColor = vec4(mix(base.rgb, glass, clamp(falloff * uStrength * 1.35, 0.0, 1.0)), base.a);
-        return;
-      } else if (uMode == 14) {
-        vec4 base = texture(uImage, p / uResolution);
-        vec2 drag = uCenter - uStrokeStart;
-        float travel = length(drag);
-        if (travel < 1.0 || falloff <= 0.0) { fragColor = base; return; }
-        vec2 axis = drag / travel;
-        vec2 side = vec2(-axis.y, axis.x);
-        vec2 local = p - uStrokeStart;
-        vec2 q = vec2(dot(local, axis), dot(local, side)) / max(uRadius, 1.0);
-        float onset = smoothstep(0.0, 0.65, q.x);
-
-        // Fold the cross-section at the pickup point into nested, continuous ribbons.
-        vec2 field = q * vec2(0.72, 1.45) + uStrokeSeed * 0.13;
-        float bend = noise(field) * 2.0 - 1.0;
-        float fold = q.y + onset * (bend + 0.43 * sin(q.y * 5.0 + bend * 5.5 + q.x));
-        float bands = sin(fold * 16.0 + 2.0 * noise(field * 2.5));
-        vec2 pickup = uStrokeStart + uRadius * (side * fold + axis * (0.3 * bands - 0.18));
-        vec4 ink = texture(uStrokeImage, pickup / uResolution);
-        float crest = smoothstep(0.65, 0.99, bands);
-        float halo = smoothstep(0.05, 1.0, bands) * luminance(ink.rgb);
-        vec3 ribbon = ink.rgb * (0.78 + 0.3 * crest);
-        ribbon += halo * (0.12 + 0.45 * crest) * mix(ink.rgb, vec3(1.0), 0.35);
-        float coverage = onset * smoothstep(0.0, 0.7, falloff) * uStrength * ink.a;
-        fragColor = mix(base, vec4(ribbon, 1.0), clamp(coverage, 0.0, 1.0));
         return;
       }
       fragColor = texture(uImage, clamp(source / uResolution, vec2(0.0), vec2(1.0)));

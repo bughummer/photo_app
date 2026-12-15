@@ -337,7 +337,8 @@
     const delta = { x: point.x - state.pointer.x, y: point.y - state.pointer.y };
     const distance = Math.hypot(delta.x, delta.y);
     if (distance > 0.01) state.direction = { x: delta.x / distance, y: delta.y / distance };
-    const steps = Math.max(1, Math.ceil(distance / Math.max(1, brushRadius() * 0.36)));
+    // Nebula redraws the complete pull from the stroke snapshot.
+    const steps = state.brush === 'nebula' ? 1 : Math.max(1, Math.ceil(distance / Math.max(1, brushRadius() * 0.36)));
     for (let i = 1; i <= steps; i++) {
       const sample = { x: state.pointer.x + delta.x * i / steps, y: state.pointer.y + delta.y * i / steps };
       const stepDelta = { x: delta.x / steps, y: delta.y / steps };
@@ -350,6 +351,11 @@
     }
     state.pointer = point;
     state.lastDelta = delta;
+    if (state.brush === 'nebula' && distance > 0) {
+      // Bound the extra reach after release even for a single fast drag.
+      const speed = Math.min(distance, brushRadius() * 0.035);
+      state.lastDelta = { x: state.direction.x * speed, y: state.direction.y * speed };
+    }
   });
   function endStroke() {
     if (!state.dragging) return;
@@ -371,7 +377,7 @@
       moving.point.y += moving.delta.y * 0.3;
       moving.life++;
       if (Math.hypot(moving.delta.x, moving.delta.y) < 0.3 || moving.life > 180 || !($('keepMoving').checked)) stopMotion();
-      else stroke(moving.point, moving.delta, 0.45);
+      else stroke(moving.point, moving.delta, state.brush === 'nebula' ? 1 : 0.45);
     }
     if (state.dirty) draw();
     particles.tick($('keepMoving').checked);
@@ -461,6 +467,7 @@
     group.querySelector('summary').append(count);
   }
   function selectEffect(button) {
+    if (button.dataset.brush === 'nebula' || state.brush === 'nebula') stopMotion();
     state.brush = button.dataset.brush;
     for (const item of effects) item.setAttribute('aria-pressed', item === button);
     $('currentEffect').textContent = button.querySelector('strong').textContent;
