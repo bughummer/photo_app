@@ -60,7 +60,11 @@ Images are processed locally. Fragment field, Particle bloom, and Point cloud ar
 
 ## Video Studio Stage 1
 
-For street reconstruction, install **COLMAP** and **FFmpeg** on the computer running Video Studio. Make both available on PATH, or set `COLMAP_BIN` and `FFMPEG_BIN` to their executable paths before starting the app.
+Street reconstruction needs **FFmpeg** and **COLMAP** on the computer running Video Studio. Install FFmpeg on PATH or set `FFMPEG_BIN` to its executable path.
+
+On **Windows x64 with an NVIDIA GPU**, choose **Scene Point Cloud → COLMAP → Reconstruct walk** in the desktop app. If COLMAP is missing, click **Install COLMAP**. Video Studio downloads the [official CUDA build](https://github.com/colmap/colmap/releases/tag/4.2.1) (395 MiB), checks its SHA-256, installs it under `%LOCALAPPDATA%\Photo Flow Studio`, and continues the reconstruction. For the browser version, run `npm run install:colmap` in the project folder first. Windows needs a current NVIDIA driver for CUDA and the [Microsoft Visual C++ x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+
+On other platforms, install COLMAP on PATH. To use a specific installation, set `COLMAP_BIN` to its executable path before starting the app. On Windows, point it at `bin\colmap.exe` in the extracted folder.
 
 Choose **Scene Point Cloud → COLMAP** and click **Reconstruct walk**. **Balanced** is the default. You can override the sample rate for any preset. Raise it if neighboring views have too little overlap.
 

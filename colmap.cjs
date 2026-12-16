@@ -4,19 +4,24 @@ const { pipeline } = require('node:stream/promises');
 const { Transform } = require('node:stream');
 const { spawn } = require('node:child_process');
 const { tmpdir } = require('node:os');
-const { join } = require('node:path');
+const { dirname, join } = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { resolveColmap } = require('./scripts/install-colmap.cjs');
 
-const colmap = process.env.COLMAP_BIN || 'colmap';
 const ffmpeg = process.env.FFMPEG_BIN || 'ffmpeg';
 let workspace, busy = false, active;
 
 function run(program, args, signal) {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(signal.reason); return; }
+    const env = { ...process.env, QT_QPA_PLATFORM: 'offscreen' };
+    if (process.platform === 'win32' && program !== ffmpeg && dirname(program) !== '.') {
+      const plugins = join(dirname(program), '..', 'plugins');
+      env.QT_PLUGIN_PATH = [plugins, env.QT_PLUGIN_PATH].filter(Boolean).join(';');
+    }
     const child = spawn(program, args, {
       windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' }
+      env
     });
     let output = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-64000); });
@@ -24,7 +29,10 @@ function run(program, args, signal) {
     signal.addEventListener('abort', stop, { once: true });
     child.once('error', error => {
       signal.removeEventListener('abort', stop);
-      reject(error.code === 'ENOENT' ? new Error(`Install ${program} and make it available to Video Studio.`) : error);
+      if (error.code === 'ENOENT') {
+        const tool = program === ffmpeg ? 'FFMPEG' : 'COLMAP';
+        reject(new Error(`Cannot find ${program}. Install ${tool} on PATH or set ${tool}_BIN to its executable path and restart Video Studio.`));
+      } else reject(error);
     });
     child.once('close', (code, reason) => {
       signal.removeEventListener('abort', stop);
@@ -93,7 +101,7 @@ async function handleColmap(req, res, url) {
   const step = (message, result = {}) => {
     if (!res.destroyed) res.write(JSON.stringify({ message, ...result }) + '\n');
   };
-  const command = (name, ...args) => run(colmap, [name, ...args], signal);
+  const command = (name, ...args) => run(workspace.colmap, [name, ...args], signal);
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
   try {
     if (action === 'sparse') {
@@ -109,6 +117,10 @@ async function handleColmap(req, res, url) {
         callback(bytes > 500 * 1024 * 1024 ? new Error('Video exceeds the 500 MB limit.') : null, chunk);
       } });
       await pipeline(req, limit, createWriteStream(video), { signal });
+      step('Checking COLMAP…');
+      workspace.colmap = await resolveColmap(step, signal);
+      const extraction = await command('feature_extractor', '-h');
+      const matching = await command('sequential_matcher', '-h');
       step(`Extracting frames at ${fps} fps (${preset.label})…`);
       const scale = `scale='min(iw,${preset.size})':'min(ih,${preset.size})':force_original_aspect_ratio=decrease`;
       const autoDecode = process.env.COLMAP_GPU !== '0';
@@ -130,8 +142,6 @@ async function handleColmap(req, res, url) {
       await fs.unlink(video);
       const frames = (await fs.readdir(images)).length;
       if (frames < 3) throw new Error('Select an interval with at least three sampled frames.');
-      const extraction = await command('feature_extractor', '-h');
-      const matching = await command('sequential_matcher', '-h');
       const extractionFlag = extraction.includes('--FeatureExtraction.use_gpu') ? '--FeatureExtraction.use_gpu' : '--SiftExtraction.use_gpu';
       const matchingFlag = matching.includes('--FeatureMatching.use_gpu') ? '--FeatureMatching.use_gpu' : '--SiftMatching.use_gpu';
       // Leave GPU indices at COLMAP's default so it can use all visible CUDA devices.

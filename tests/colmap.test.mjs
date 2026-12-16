@@ -1,14 +1,36 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { installWindowsColmap } from '../scripts/install-colmap.cjs';
+
+test('COLMAP setup rejects a damaged download and reuses an existing Windows install', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'colmap setup '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const directory = join(root, 'colmap');
+  const download = t.mock.method(globalThis, 'fetch', async () => new Response('incomplete'));
+  const install = () => installWindowsColmap(directory, () => {}, t.signal);
+  await assert.rejects(install(), /failed verification/);
+  assert.deepEqual(readdirSync(root), []);
+
+  const binary = join(directory, 'bin', 'colmap.exe');
+  mkdirSync(dirname(binary), { recursive: true });
+  writeFileSync(binary, '');
+  assert.equal(await install(), binary);
+  assert.equal(download.mock.callCount(), 1);
+});
 
 test('COLMAP defaults to Balanced, retries GPU failures and carries the preset into dense reconstruction', async t => {
   const previous = process.env.COLMAP_GPU;
+  const previousBin = process.env.COLMAP_BIN;
+  process.env.COLMAP_BIN = '/test tools/colmap';
   delete process.env.COLMAP_GPU;
   t.after(() => {
+    if (previousBin === undefined) delete process.env.COLMAP_BIN;
+    else process.env.COLMAP_BIN = previousBin;
     if (previous === undefined) delete process.env.COLMAP_GPU;
     else process.env.COLMAP_GPU = previous;
   });
@@ -17,7 +39,8 @@ test('COLMAP defaults to Balanced, retries GPU failures and carries the preset i
   const option = (args, flag) => args[args.indexOf(flag) + 1];
   let failSoftwareDecode = false;
   // Emulate a decoder failing mid-sequence and a separate GPU matching failure.
-  t.mock.method(childProcess, 'spawn', (_, args) => {
+  t.mock.method(childProcess, 'spawn', (program, args) => {
+    if (!args.includes('-vf')) assert.equal(program, '/test tools/colmap');
     const child = new EventEmitter();
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();
