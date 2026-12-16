@@ -20,3 +20,7 @@
 .video-preview #sculptureCanvas:active{cursor:grabbing}
 
 .video-preview.scene-active #videoCanvas,#sceneCanvas[hidden]{display:none!important}.video-preview #sceneCanvas{cursor:grab;touch-action:none}
+#sceneControls label:not([hidden]){display:block;margin-top:14px;font-size:12px;color:#dedee3}
+#sceneControls .cube-pair label{margin-top:0}
+#sceneControls select,#colmapSettings input,#sceneFov{margin-top:5px}
+#scenePresetDetails{margin:6px 0 0}

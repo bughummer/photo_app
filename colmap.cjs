@@ -59,6 +59,7 @@ async function handleColmap(req, res, url) {
   if (req.headers['x-photo-flow'] !== 'colmap' || !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) {
     res.writeHead(403).end(); return;
   }
+  const { colmapPresets, defaultColmapPreset } = await import('./video/colmap-presets.mjs');
   const action = url.pathname.split('/').at(-1);
   const ownsModel = workspace && workspace.id === url.searchParams.get('id');
   if (req.method === 'GET' && ownsModel && ['sparse', 'dense'].includes(action) && workspace[action]) {
@@ -69,7 +70,10 @@ async function handleColmap(req, res, url) {
   if (req.method !== 'POST' || !['sparse', 'dense'].includes(action)) { res.writeHead(404).end(); return; }
   if (busy) { res.writeHead(409).end('A COLMAP job is already running.'); return; }
   const start = Number(url.searchParams.get('start')), end = Number(url.searchParams.get('end'));
-  const fps = Number(url.searchParams.get('fps'));
+  const presetName = url.searchParams.get('preset') ?? defaultColmapPreset;
+  if (!Object.hasOwn(colmapPresets, presetName)) { res.writeHead(400).end('Unknown COLMAP preset.'); return; }
+  const preset = colmapPresets[presetName];
+  const fps = Number(url.searchParams.get('fps') ?? preset.fps);
   if (action === 'sparse' && !(Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && fps >= 1 && fps <= 6)) {
     res.writeHead(400).end('Invalid interval or frame rate.'); return;
   }
@@ -87,9 +91,9 @@ async function handleColmap(req, res, url) {
     if (action === 'sparse') {
       await cleanup();
       const path = await fs.mkdtemp(join(tmpdir(), 'photo-flow-colmap-'));
-      workspace = { path, id:randomUUID() };
+      workspace = { path, id:randomUUID(), preset };
       const video = join(path, 'source'), images = join(path, 'images');
-      const database = join(path, 'database.db'), models = join(path, 'models');
+      const models = join(path, 'models');
       await Promise.all([fs.mkdir(images), fs.mkdir(models)]);
       let bytes = 0;
       const limit = new Transform({ transform(chunk, encoding, callback) {
@@ -97,38 +101,60 @@ async function handleColmap(req, res, url) {
         callback(bytes > 500 * 1024 * 1024 ? new Error('Video exceeds the 500 MB limit.') : null, chunk);
       } });
       await pipeline(req, limit, createWriteStream(video), { signal });
-      step('Extracting frames…');
-      await run(ffmpeg, ['-nostdin', '-v', 'error', '-ss', String(start), '-i', video, '-t', String(end-start),
-        '-vf', `fps=${fps},scale=1280:1280:force_original_aspect_ratio=decrease`, '-q:v', '3', join(images, '%08d.jpg')], signal);
+      step(`Extracting frames at ${fps} fps (${preset.label})…`);
+      const scale = `scale='min(iw,${preset.size})':'min(ih,${preset.size})':force_original_aspect_ratio=decrease`;
+      const decode = process.env.COLMAP_GPU === '0' ? 'none' : 'auto';
+      await run(ffmpeg, ['-nostdin', '-v', 'error', '-hwaccel', decode, '-ss', String(start), '-i', video,
+        '-t', String(end-start), '-vf', `fps=${fps},${scale}`, '-q:v', '3', join(images, '%08d.jpg')], signal);
       await fs.unlink(video);
       const frames = (await fs.readdir(images)).length;
       if (frames < 3) throw new Error('Select an interval with at least three sampled frames.');
-      step(`Extracting features from ${frames} frames…`);
-      const gpu = process.env.COLMAP_GPU === '1' ? '1' : '0';
       const extraction = await command('feature_extractor', '-h');
-      await command('feature_extractor', '--database_path', database, '--image_path', images,
-        '--ImageReader.single_camera', '1', extraction.includes('--FeatureExtraction.use_gpu') ? '--FeatureExtraction.use_gpu' : '--SiftExtraction.use_gpu', gpu);
-      step('Matching neighboring frames…');
       const matching = await command('sequential_matcher', '-h');
-      await command('sequential_matcher', '--database_path', database,
-        matching.includes('--FeatureMatching.use_gpu') ? '--FeatureMatching.use_gpu' : '--SiftMatching.use_gpu', gpu);
+      const extractionFlag = extraction.includes('--FeatureExtraction.use_gpu') ? '--FeatureExtraction.use_gpu' : '--SiftExtraction.use_gpu';
+      const matchingFlag = matching.includes('--FeatureMatching.use_gpu') ? '--FeatureMatching.use_gpu' : '--SiftMatching.use_gpu';
+      // Leave GPU indices at COLMAP's default so it can use all visible CUDA devices.
+      const useGpu = process.env.COLMAP_GPU === '1' || (process.env.COLMAP_GPU !== '0' && !/without CUDA/i.test(extraction));
+      async function matchFrames(gpu) {
+        // A failed GPU pass may leave partially written features or matches.
+        const database = join(path, gpu ? 'gpu.db' : 'cpu.db');
+        const device = gpu ? 'GPU' : 'CPU';
+        step(`Extracting features from ${frames} frames on the ${device}…`);
+        await command('feature_extractor', '--database_path', database, '--image_path', images,
+          '--ImageReader.single_camera', '1', extractionFlag, gpu ? '1' : '0',
+          '--SiftExtraction.max_num_features', String(preset.features),
+          '--SiftExtraction.first_octave', presetName === 'fast' ? '0' : '-1');
+        step(`Matching neighboring frames on the ${device}…`);
+        await command('sequential_matcher', '--database_path', database, matchingFlag, gpu ? '1' : '0');
+        return { database, device };
+      }
+      let matched;
+      try {
+        matched = await matchFrames(useGpu);
+      } catch (error) {
+        if (!useGpu || signal.aborted) throw error;
+        step('GPU processing failed. Retrying on the CPU…');
+        matched = await matchFrames(false);
+      }
       step('Estimating cameras and refining geometry…');
-      await command('mapper', '--database_path', database, '--image_path', images, '--output_path', models);
+      await command('mapper', '--database_path', matched.database, '--image_path', images, '--output_path', models);
       const {model, count} = await largestModel(models);
       const output = join(path, 'sparse.ply');
       await command('model_converter', '--input_path', model, '--output_path', output, '--output_type', 'PLY');
       Object.assign(workspace, {model, images, sparse:output});
-      step(`COLMAP registered ${count} of ${frames} frames in the largest connected model.`, { id:workspace.id });
+      step(`${preset.label} · ${matched.device} matching. COLMAP registered ${count} of ${frames} frames in the largest connected model.`, { id:workspace.id });
     } else {
       if (!ownsModel || !workspace.sparse) throw new Error('Run COLMAP sparse reconstruction first.');
+      const { size, iterations } = workspace.preset;
       const dense = join(workspace.path, 'dense');
       await fs.rm(dense, { recursive: true, force: true });
       workspace.dense = null;
       step('Preparing the sparse model for dense reconstruction…');
       await command('image_undistorter', '--image_path', workspace.images, '--input_path', workspace.model,
-        '--output_path', dense, '--max_image_size', '1280');
+        '--output_path', dense, '--max_image_size', String(size));
       step('Estimating dense depth maps on CUDA…');
-      await command('patch_match_stereo', '--workspace_path', dense, '--PatchMatchStereo.max_image_size', '1280');
+      await command('patch_match_stereo', '--workspace_path', dense, '--PatchMatchStereo.max_image_size', String(size),
+        '--PatchMatchStereo.num_iterations', String(iterations));
       step('Fusing depth maps…');
       const output = join(dense, 'fused.ply');
       await command('stereo_fusion', '--workspace_path', dense, '--input_type', 'geometric', '--output_path', output);

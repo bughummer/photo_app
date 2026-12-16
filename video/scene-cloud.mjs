@@ -1,3 +1,5 @@
+import { colmapPresets, defaultColmapPreset } from './colmap-presets.mjs';
+
 const $ = id => document.getElementById(id);
 
 function plyHeader(count) {
@@ -34,6 +36,23 @@ export function mountSceneCloud(getMedia,status,download) {
   let controller, cloud, yaw=0, pitch=0, zoom=1, drag;
   const sections=new Map(), selector=$('sceneSection');
   let colmapId, colmapOutput;
+  const preset = $('scenePreset');
+  for (const [key, settings] of Object.entries(colmapPresets)) {
+    preset.add(new Option(settings.label, key));
+  }
+  function applyPreset() {
+    const { fps, size, features, iterations } = colmapPresets[preset.value];
+    $('sceneFps').value = fps;
+    $('scenePresetDetails').textContent = `${size} px · ${features.toLocaleString()} features · ${iterations} dense passes`;
+  }
+  preset.value = defaultColmapPreset;
+  preset.onchange = applyPreset;
+  applyPreset();
+  $('sceneEngine').onchange = () => {
+    const colmap = $('sceneEngine').value === 'colmap';
+    $('colmapSettings').hidden = $('sceneDense').hidden = !colmap;
+    $('sceneFov').parentElement.hidden = selector.parentElement.hidden = colmap;
+  };
   let panX=0,panY=0;
   let center=[0,0,0], radius=1;
   function draw() {
@@ -59,6 +78,7 @@ export function mountSceneCloud(getMedia,status,download) {
     sections.clear();
     colmapId=colmapOutput=null;
     $('sceneDense').disabled=true;
+    $('sceneDense').textContent='Build dense cloud (CUDA)';
     selector.replaceChildren();
     selector.disabled=true;
     $('sceneStop').disabled=true;
@@ -162,6 +182,9 @@ export function mountSceneCloud(getMedia,status,download) {
       const count=vertices.count;
       geometry.dispose();
       colmapId=id;
+      if (mode === 'sparse') {
+        $('sceneDense').textContent = `Build dense cloud · ${colmapPresets[params.preset].label}`;
+      }
       colmapOutput={blob,mode};
       cloud={positions,colors:new Uint8Array(colors)};
       frameCloud();
@@ -189,7 +212,7 @@ export function mountSceneCloud(getMedia,status,download) {
       const fps=$('sceneFps').valueAsNumber;
       if(!(fps>=1 && fps<=6)){status('Choose a frame rate from 1 to 6.',true);return;}
       reset();
-      await runColmap('sparse',{start,end,fps},media.file);
+      await runColmap('sparse',{start,end,fps,preset:preset.value},media.file);
       return;
     }
     if(!(fov>=20 && fov<=120)){

@@ -62,7 +62,17 @@ Images are processed locally. Fragment field, Particle bloom, and Point cloud ar
 
 For street reconstruction, install **COLMAP** and **FFmpeg** on the computer running Video Studio. Make both available on PATH, or set `COLMAP_BIN` and `FFMPEG_BIN` to their executable paths before starting the app.
 
-Choose **Scene Point Cloud → COLMAP** and click **Reconstruct walk**. The default samples three frames per second at up to 1,280 pixels on the long edge. Adjust the interval or sample rate to trade processing time for overlap between views. Video Studio displays the largest connected sparse model and its registered frame count. **Build dense cloud (CUDA)** reuses that model and requires a CUDA-enabled COLMAP build and compatible NVIDIA GPU. Set `COLMAP_GPU=1` to enable GPU feature extraction and matching on a compatible install. Use **Save colored PLY** to export the current result. **Browser preview** runs the original lightweight reconstruction.
+Choose **Scene Point Cloud → COLMAP** and click **Reconstruct walk**. **Balanced** is the default. You can override the sample rate for any preset. Raise it if neighboring views have too little overlap.
+
+| Preset | Frames/s | Long edge limit | SIFT feature limit | Dense iterations |
+| --- | ---: | ---: | ---: | ---: |
+| Fast | 2 | 800 px | 2,048 | 2 |
+| Balanced | 3 | 960 px | 4,096 | 3 |
+| Quality | 4 | 1,280 px | 8,192 | 5 |
+
+FFmpeg selects an available hardware decoder automatically. CUDA builds of COLMAP can use all visible GPUs for feature extraction and matching. If GPU processing fails, the app retries those steps on the CPU. Set `COLMAP_GPU=0` before launch to force CPU decoding and sparse reconstruction, or `COLMAP_GPU=1` to request GPU features even on a build reporting no CUDA support.
+
+Video Studio displays the largest connected sparse model and its registered frame count. **Build dense cloud** uses that model's preset and requires a CUDA-enabled COLMAP build and compatible NVIDIA GPU. Use **Save colored PLY** to export the current result. **Browser preview** runs the lightweight reconstruction.
 
 Open a local MP4 or WebM in a recent Chrome, Edge, or Electron release with WebCodecs and OffscreenCanvas. Play or scrub the timeline, choose a frame-compatible effect, and click or drag on the preview to place it. **Save frame PNG** extracts the currently selected frame with the effect applied. **Export MP4** renders the effect over the full clip locally. Original AAC audio is copied into MP4 when present; other audio codecs produce a clear silent-export notice. Stage 1 limits input files to 500 MB, export duration to 60 seconds, working resolution to 1280 pixels, and output to 200 MB. Export runs in a worker and uses a bounded frame cache.
 
