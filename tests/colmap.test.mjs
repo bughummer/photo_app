@@ -15,7 +15,8 @@ test('COLMAP defaults to Balanced, retries GPU failures and carries the preset i
 
   const commands = [];
   const option = (args, flag) => args[args.indexOf(flag) + 1];
-  // Emulate the CLI outputs read by the server, including a failed GPU match.
+  let failSoftwareDecode = false;
+  // Emulate a decoder failing mid-sequence and a separate GPU matching failure.
   t.mock.method(childProcess, 'spawn', (_, args) => {
     const child = new EventEmitter();
     child.stdout = new EventEmitter();
@@ -26,6 +27,16 @@ test('COLMAP defaults to Balanced, retries GPU failures and carries the preset i
       } else {
         commands.push(args);
         if (args.includes('-vf')) {
+          if (args.includes('-hwaccel')) {
+            writeFileSync(join(dirname(args.at(-1)), '00000004.jpg'), 'partial');
+            child.emit('close', 1);
+            return;
+          }
+          if (failSoftwareDecode) {
+            child.stderr.emit('data', 'Unsupported codec');
+            child.emit('close', 69);
+            return;
+          }
           for (let i = 1; i <= 3; i++) writeFileSync(join(dirname(args.at(-1)), i + '.jpg'), '');
         }
         if (args[0] === 'sequential_matcher' && option(args, '--FeatureMatching.use_gpu') === '1') {
@@ -54,7 +65,11 @@ test('COLMAP defaults to Balanced, retries GPU failures and carries the preset i
   const sparse = await post('sparse?start=0&end=1');
   const steps = (await sparse.text()).trim().split('\n').map(line => JSON.parse(line));
   assert.ok(steps.at(-1).id, steps.at(-1).message);
-  assert.match(steps.at(-1).message, /Balanced · CPU matching/);
+  assert.ok(steps.some(step => step.message.includes('Retrying frame extraction')));
+  assert.match(steps.at(-1).message, /Balanced · CPU matching.*registered 3 of 3 frames/);
+  assert.equal(option(commands[0], '-hwaccel'), 'auto');
+  assert.ok(!commands[1].includes('-hwaccel'));
+  assert.equal(option(commands[0], '-vf'), option(commands[1], '-vf'));
   assert.match(option(commands[0], '-vf'), /fps=3,.*960/);
   const passes = commands.filter(args => args[0] === 'feature_extractor');
   assert.deepEqual(passes.map(args => option(args, '--FeatureExtraction.use_gpu')), ['1', '0']);
@@ -71,8 +86,19 @@ test('COLMAP defaults to Balanced, retries GPU failures and carries the preset i
   commands.length = 0;
   const quality = await post('sparse?start=0&end=1&preset=quality&fps=5');
   assert.match(await quality.text(), /Quality · CPU matching/);
-  assert.equal(option(commands[0], '-hwaccel'), 'none');
+  assert.ok(!commands[0].includes('-hwaccel'));
   assert.match(option(commands[0], '-vf'), /fps=5,.*1280/);
   assert.equal(option(commands[1], '--FeatureExtraction.use_gpu'), '0');
   assert.equal(option(commands[1], '--SiftExtraction.max_num_features'), '8192');
+
+  failSoftwareDecode = true;
+  for (const gpu of ['0', '1']) {
+    process.env.COLMAP_GPU = gpu;
+    commands.length = 0;
+    const failed = await post('sparse?start=0&end=1');
+    const result = JSON.parse((await failed.text()).trim().split('\n').at(-1));
+    assert.equal(result.error, true);
+    assert.match(result.message, /FFmpeg frame extraction failed \(exit code 69\).*Unsupported codec/);
+    assert.equal(commands.length, gpu === '0' ? 1 : 2);
+  }
 });

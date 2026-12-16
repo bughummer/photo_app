@@ -14,7 +14,10 @@ let workspace, busy = false, active;
 function run(program, args, signal) {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(signal.reason); return; }
-    const child = spawn(program, args, { windowsHide: true, env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' } });
+    const child = spawn(program, args, {
+      windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' }
+    });
     let output = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-64000); });
     const stop = () => child.kill('SIGKILL');
@@ -23,11 +26,16 @@ function run(program, args, signal) {
       signal.removeEventListener('abort', stop);
       reject(error.code === 'ENOENT' ? new Error(`Install ${program} and make it available to Video Studio.`) : error);
     });
-    child.once('close', code => {
+    child.once('close', (code, reason) => {
       signal.removeEventListener('abort', stop);
       if (signal.aborted) reject(signal.reason);
       else if (code === 0) resolve(output);
-      else reject(new Error(`${program} ${args[0]} failed. ${output.trim().slice(-1100)}`));
+      else {
+        const stage = program === ffmpeg ? 'FFmpeg frame extraction' : `${program} ${args[0]}`;
+        const error = new Error(`${stage} failed (${reason || 'exit code ' + code}). ${output.trim().slice(-1100)}`.trim());
+        error.exitCode = code;
+        reject(error);
+      }
     });
   });
 }
@@ -103,9 +111,22 @@ async function handleColmap(req, res, url) {
       await pipeline(req, limit, createWriteStream(video), { signal });
       step(`Extracting frames at ${fps} fps (${preset.label})…`);
       const scale = `scale='min(iw,${preset.size})':'min(ih,${preset.size})':force_original_aspect_ratio=decrease`;
-      const decode = process.env.COLMAP_GPU === '0' ? 'none' : 'auto';
-      await run(ffmpeg, ['-nostdin', '-v', 'error', '-hwaccel', decode, '-ss', String(start), '-i', video,
-        '-t', String(end-start), '-vf', `fps=${fps},${scale}`, '-q:v', '3', join(images, '%08d.jpg')], signal);
+      const autoDecode = process.env.COLMAP_GPU !== '0';
+      const extract = auto => run(ffmpeg, [
+        '-v', 'error', ...(auto ? ['-hwaccel', 'auto'] : []),
+        '-ss', String(start), '-i', video, '-t', String(end-start), '-map', '0:V:0',
+        '-vf', `fps=${fps},${scale}`, '-q:v', '3', '-threads:v', '1', join(images, '%08d.jpg')
+      ], signal);
+      try {
+        await extract(autoDecode);
+      } catch (error) {
+        if (!autoDecode || signal.aborted || error.exitCode === undefined) throw error;
+        step('Retrying frame extraction with software decoding…');
+        // A decoder can fail after writing part of the sequence.
+        await fs.rm(images, { recursive: true, force: true });
+        await fs.mkdir(images);
+        await extract(false);
+      }
       await fs.unlink(video);
       const frames = (await fs.readdir(images)).length;
       if (frames < 3) throw new Error('Select an interval with at least three sampled frames.');

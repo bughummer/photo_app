@@ -70,7 +70,7 @@ Choose **Scene Point Cloud → COLMAP** and click **Reconstruct walk**. **Balanc
 | Balanced | 3 | 960 px | 4,096 | 3 |
 | Quality | 4 | 1,280 px | 8,192 | 5 |
 
-FFmpeg selects an available hardware decoder automatically. CUDA builds of COLMAP can use all visible GPUs for feature extraction and matching. If GPU processing fails, the app retries those steps on the CPU. Set `COLMAP_GPU=0` before launch to force CPU decoding and sparse reconstruction, or `COLMAP_GPU=1` to request GPU features even on a build reporting no CUDA support.
+FFmpeg selects an available hardware decoder automatically. If frame extraction fails, Video Studio discards partial frames and retries once with software decoding. COLMAP can still use all visible CUDA GPUs for feature extraction and matching. If GPU processing fails, the app retries those steps on the CPU. Set `COLMAP_GPU=0` before launch to force CPU decoding and sparse reconstruction, or `COLMAP_GPU=1` to request GPU features even on a build reporting no CUDA support.
 
 Video Studio displays the largest connected sparse model and its registered frame count. **Build dense cloud** uses that model's preset and requires a CUDA-enabled COLMAP build and compatible NVIDIA GPU. Use **Save colored PLY** to export the current result. **Browser preview** runs the lightweight reconstruction.
 
