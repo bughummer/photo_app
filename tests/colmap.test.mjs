@@ -38,6 +38,7 @@ test('COLMAP defaults to Balanced, retries GPU failures and carries the preset i
   const commands = [];
   const option = (args, flag) => args[args.indexOf(flag) + 1];
   let failSoftwareDecode = false;
+  let registered = 3n;
   // Emulate a decoder failing mid-sequence and a separate GPU matching failure.
   t.mock.method(childProcess, 'spawn', (program, args) => {
     if (!args.includes('-vf')) assert.equal(program, '/test tools/colmap');
@@ -70,7 +71,7 @@ test('COLMAP defaults to Balanced, retries GPU failures and carries the preset i
           const model = join(option(args, '--output_path'), '0');
           mkdirSync(model);
           const header = Buffer.alloc(8);
-          header.writeBigUInt64LE(3n);
+          header.writeBigUInt64LE(registered);
           writeFileSync(join(model, 'images.bin'), header);
         }
       }
@@ -100,15 +101,16 @@ test('COLMAP defaults to Balanced, retries GPU failures and carries the preset i
   assert.notEqual(option(passes[0], '--database_path'), option(passes[1], '--database_path'));
   assert.equal((await post('sparse?start=0&end=1&preset=invalid')).status, 400);
   const dense = await post('dense?id=' + steps.at(-1).id);
-  assert.match(await dense.text(), /Dense point cloud ready/);
+  assert.match(await dense.text(), /Dense point cloud ready.*registered 3 of 3 frames/);
   const stereo = commands.find(args => args[0] === 'patch_match_stereo');
   assert.equal(option(stereo, '--PatchMatchStereo.max_image_size'), '960');
   assert.equal(option(stereo, '--PatchMatchStereo.num_iterations'), '3');
 
   process.env.COLMAP_GPU = '0';
+  registered = 2n;
   commands.length = 0;
   const quality = await post('sparse?start=0&end=1&preset=quality&fps=5');
-  assert.match(await quality.text(), /Quality · CPU matching/);
+  assert.match(await quality.text(), /Quality · CPU matching.*registered 2 of 3 frames.*shorter interval/);
   assert.ok(!commands[0].includes('-hwaccel'));
   assert.match(option(commands[0], '-vf'), /fps=5,.*1280/);
   assert.equal(option(commands[1], '--FeatureExtraction.use_gpu'), '0');

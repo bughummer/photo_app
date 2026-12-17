@@ -1,3 +1,5 @@
+import * as THREE from '../node_modules/three/build/three.module.js';
+import { createPointCloudViewer } from './point-cloud-viewer.mjs';
 import { colmapPresets, defaultColmapPreset } from './colmap-presets.mjs';
 
 const $ = id => document.getElementById(id);
@@ -32,10 +34,10 @@ async function solve(worker,volume,fov,signal,breakLink) {
 }
 
 export function mountSceneCloud(getMedia,status,download) {
-  const canvas=$('sceneCanvas'), context=canvas.getContext('2d');
-  let controller, cloud, yaw=0, pitch=0, zoom=1, drag;
+  const canvas = $('sceneCanvas'), pointSize = $('scenePointSize');
+  let controller, viewer;
   const sections=new Map(), selector=$('sceneSection');
-  let colmapId, colmapOutput;
+  let colmapId, plyOutput;
   const preset = $('scenePreset');
   for (const [key, settings] of Object.entries(colmapPresets)) {
     preset.add(new Option(settings.label, key));
@@ -53,80 +55,57 @@ export function mountSceneCloud(getMedia,status,download) {
     $('colmapSettings').hidden = $('sceneDense').hidden = !colmap;
     $('sceneFov').parentElement.hidden = selector.parentElement.hidden = colmap;
   };
-  let panX=0,panY=0;
-  let center=[0,0,0], radius=1;
-  function draw() {
-    const {width,height}=canvas;
-    context.fillStyle='#101219';context.fillRect(0,0,width,height);
-    if(!cloud) return;
-    const points=[];
-    const cy=Math.cos(yaw), sy=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch);
-    for(let i=0;i<cloud.positions.length;i+=3){
-      const x=cloud.positions[i]-center[0], y=cloud.positions[i+1]-center[1], z=cloud.positions[i+2]-center[2];
-      const side=cy*x+sy*z, forward=cy*z-sy*x, depth=sp*y+cp*forward;
-      const scale=zoom*.95*Math.min(width,height)/(3*radius-depth);
-      points.push({i,x:width/2+panX+side*scale,y:height/2+panY-(cp*y-sp*forward)*scale,z:depth});
-    }
-    points.sort((a,b)=>a.z-b.z);
-    for(const {i,x,y} of points){
-      context.fillStyle='rgb('+cloud.colors.subarray(i,i+3).join(',')+')';
-      context.fillRect(x,y,3,3);
-    }
+  pointSize.addEventListener('input', () => { $('scenePointSizeValue').value = pointSize.value + ' px'; });
+  $('sceneFit').onclick = () => viewer.fit();
+  $('sceneFitAll').onclick = () => viewer.fit(true);
+  function showCloud(geometry) {
+    viewer ??= createPointCloudViewer(canvas, pointSize);
+    viewer.show(geometry);
+    $('sceneView').hidden = false;
+    $('sceneSave').disabled = false;
   }
-  function reset() {
-    controller?.abort();controller=null;cloud=null;drag=null;
+  function clearReconstruction() {
     sections.clear();
-    colmapId=colmapOutput=null;
+    colmapId=null;
     $('sceneDense').disabled=true;
     $('sceneDense').textContent='Build dense cloud (CUDA)';
     selector.replaceChildren();
     selector.disabled=true;
+  }
+  function reset() {
+    controller?.abort();
+    controller = null;
+    viewer?.clear();
+    clearReconstruction();
+    plyOutput = null;
+    $('sceneView').hidden = true;
+    $('sceneOpen').disabled = false;
     $('sceneStop').disabled=true;
     $('sceneSave').disabled=true;
-    draw();
   }
-  function frameCloud() {
-    center=[0,0,0];
-    for(let i=0;i<cloud.positions.length;i++) center[i%3]+=cloud.positions[i]/(cloud.positions.length/3);
-    radius=.001;
-    for(let i=0;i<cloud.positions.length;i+=3) radius=Math.max(radius,Math.hypot(...center.map((v,j)=>cloud.positions[i+j]-v)));
-    yaw=pitch=panX=panY=0;zoom=1;draw();
-  }
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];};
-  canvas.onpointermove=e=>{
-    if(!drag || !cloud)return;
-    if(e.shiftKey) {
-      panX+=(e.clientX-drag[0])*canvas.width/canvas.clientWidth;
-      panY+=(e.clientY-drag[1])*canvas.height/canvas.clientHeight;
-    } else {yaw+=(e.clientX-drag[0])*.01;pitch+=(e.clientY-drag[1])*.01;}
-    drag=[e.clientX,e.clientY];draw();
-  };
-  canvas.onlostpointercapture=()=>{drag=null;};
-  canvas.onwheel=e=>{if(cloud){e.preventDefault();zoom=Math.max(.2,Math.min(8,zoom*Math.exp(-.001*e.deltaY)));draw();}};
-  canvas.onkeydown=e=>{
-    if(!cloud)return;
-    const actions={ArrowLeft:()=>yaw-=.1,ArrowRight:()=>yaw+=.1,ArrowUp:()=>pitch-=.1,ArrowDown:()=>pitch+=.1,Home:frameCloud};
-    if(actions[e.key]){e.preventDefault();actions[e.key]();draw();}
-  };
-  function showSection(){
-    const section=sections.get(Number(selector.value));
-    if(!section)return;
-    // Keep orbiting responsive on long walks; PLY always uses every vertex.
-    const step=Math.max(1,Math.ceil(section.count/30000));
-    const positions=[],colors=[];
-    let index=0;
-    for(const chunk of section.chunks) for(let i=0;i<chunk.positions.length;i+=3,index++) {
-      if(index%step)continue;
-      positions.push(chunk.positions[i],chunk.positions[i+1],chunk.positions[i+2]);
-      colors.push(chunk.colors[i],chunk.colors[i+1],chunk.colors[i+2]);
+  function showSection() {
+    const section = sections.get(Number(selector.value));
+    if (!section) return;
+    const positions = new Float32Array(section.count * 3);
+    const colors = new Float32Array(positions.length);
+    const color = new THREE.Color();
+    let offset = 0;
+    for (const {positions: xyz, colors: rgb} of section.chunks) {
+      positions.set(xyz, offset);
+      for (let i = 0; i < rgb.length; i += 3) {
+        color.setRGB(rgb[i]/255, rgb[i+1]/255, rgb[i+2]/255, THREE.SRGBColorSpace).toArray(colors, offset+i);
+      }
+      offset += xyz.length;
     }
-    cloud={positions,colors:new Uint8Array(colors)};
-    frameCloud();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    showCloud(geometry);
   }
   selector.onchange=showSection;
   $('sceneSave').onclick=()=>{
-    if(colmapOutput){
-      download(colmapOutput.blob, 'colmap-'+colmapOutput.mode+'.ply');
+    if(plyOutput){
+      download(plyOutput.blob, plyOutput.filename);
       return;
     }
     const section=sections.get(Number(selector.value));
@@ -134,9 +113,48 @@ export function mountSceneCloud(getMedia,status,download) {
       {type:'application/octet-stream'}),'street-section-'+selector.value+'.ply');
   };
   $('sceneStop').onclick=()=>controller?.abort();
+  async function displayPLY(blob, run, message, mode) {
+    const { PLYLoader } = await import('../node_modules/three/examples/jsm/loaders/PLYLoader.js');
+    const data = await blob.arrayBuffer();
+    if (controller !== run || run.signal.aborted) return;
+    const header = new TextDecoder().decode(data.slice(0, 512));
+    if (!/^ply\r?\n/.test(header)) throw new Error('Choose a valid PLY point cloud.');
+    const geometry = new PLYLoader().parse(data);
+    const count = geometry.getAttribute('position')?.count;
+    if (!count) { geometry.dispose(); throw new Error('The PLY file contains no points.'); }
+    geometry.setIndex(null);
+    geometry.deleteAttribute('normal');
+    // Browser preview already exports Y up. COLMAP uses the opposite Y and Z axes.
+    if (!header.includes('Y up; camera faces -Z')) geometry.scale(1, -1, -1);
+    showCloud(geometry);
+    plyOutput = { blob, filename: blob.name || 'colmap-' + mode + '.ply' };
+    status(`${message} ${count.toLocaleString()} points.`);
+  }
+  $('sceneOpen').onclick = () => $('scenePlyFile').click();
+  $('scenePlyFile').onchange = async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file || controller) return;
+    const run = new AbortController();
+    controller = run;
+    $('sceneOpen').disabled = true;
+    status('Opening ' + file.name + '…');
+    try {
+      await displayPLY(file, run, file.name + ' ·', 'imported');
+      if (controller === run) clearReconstruction();
+    } catch (error) {
+      if (controller === run) status(error.message, true);
+    } finally {
+      if (controller === run) {
+        controller = null;
+        $('sceneOpen').disabled = false;
+      }
+    }
+  };
   async function runColmap(mode, params, file) {
     const run=new AbortController();
     controller=run;
+    $('sceneOpen').disabled=true;
     $('sceneStop').disabled=false;
     $('sceneDense').disabled=true;
     status(mode==='sparse' ? 'Sending video to the local COLMAP process…' : 'Starting dense reconstruction…');
@@ -163,38 +181,18 @@ export function mountSceneCloud(getMedia,status,download) {
       if(!id)throw new Error('COLMAP stopped before producing a point cloud.');
       const result=await fetch(endpoint+'?'+new URLSearchParams({id}),{headers,signal:run.signal});
       if(!result.ok)throw new Error('Could not read the COLMAP point cloud.');
-      const blob=await result.blob();
-      const {PLYLoader}=await import('../node_modules/three/examples/jsm/loaders/PLYLoader.js');
-      const geometry=new PLYLoader().parse(await blob.arrayBuffer());
-      if(controller!==run || run.signal.aborted){geometry.dispose();return;}
-      const vertices=geometry.getAttribute('position'), rgb=geometry.getAttribute('color');
-      if(!vertices?.count){geometry.dispose();throw new Error('COLMAP produced an empty point cloud.');}
-      const stride=Math.ceil(vertices.count/30000);
-      const positions=[], colors=[];
-      const {Color}=await import('../node_modules/three/build/three.module.js');
-      const color=new Color();
-      for(let i=0;i<vertices.count;i+=stride){
-        positions.push(vertices.getX(i),-vertices.getY(i),-vertices.getZ(i));
-        if(rgb)color.fromBufferAttribute(rgb,i).convertLinearToSRGB();
-        colors.push(Math.round(color.r*255),Math.round(color.g*255),Math.round(color.b*255));
-      }
-      if(controller!==run || run.signal.aborted){geometry.dispose();return;}
-      const count=vertices.count;
-      geometry.dispose();
-      colmapId=id;
+      await displayPLY(await result.blob(), run, message, mode);
+      if (controller !== run || run.signal.aborted) return;
+      colmapId = id;
       if (mode === 'sparse') {
         $('sceneDense').textContent = `Build dense cloud · ${colmapPresets[params.preset].label}`;
       }
-      colmapOutput={blob,mode};
-      cloud={positions,colors:new Uint8Array(colors)};
-      frameCloud();
-      $('sceneSave').disabled=false;
-      status(`${message} ${count.toLocaleString()} points. Drag to rotate.`);
     } catch(error) {
       if(controller===run)status(run.signal.aborted ? 'COLMAP reconstruction stopped.' : error.message,!run.signal.aborted);
     } finally {
       if(controller===run){
         controller=null;
+        $('sceneOpen').disabled=false;
         $('sceneStop').disabled=true;
         $('sceneDense').disabled=!colmapId;
       }
@@ -225,6 +223,7 @@ export function mountSceneCloud(getMedia,status,download) {
     const blocks=Math.ceil((end-start)/2);
     let completed=0, covered=0, breakLink=false;
     let worker;
+    $('sceneOpen').disabled=true;
     $('sceneStop').disabled=false;
     try {
       worker=new Worker(new URL('./scene-worker.js',import.meta.url));
@@ -257,7 +256,7 @@ export function mountSceneCloud(getMedia,status,download) {
         completed++;
         if(sections.size){
           selector.disabled=false;$('sceneSave').disabled=false;
-          if(!cloud)showSection();
+          if($('sceneView').hidden && completed < blocks)showSection();
         }
       }
       if(!sections.size) throw new Error('No reliable depth recovered. The camera needs overlapping views with visible parallax.');
@@ -270,7 +269,7 @@ export function mountSceneCloud(getMedia,status,download) {
       }
     } finally {
       worker?.terminate();
-      if(controller===run){controller=null;$('sceneStop').disabled=true;}
+      if(controller===run){controller=null;$('sceneStop').disabled=true;$('sceneOpen').disabled=false;}
     }
   };
   return {reset};

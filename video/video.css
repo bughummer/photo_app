@@ -24,3 +24,18 @@
 #sceneControls .cube-pair label{margin-top:0}
 #sceneControls select,#colmapSettings input,#sceneFov{margin-top:5px}
 #scenePresetDetails{margin:6px 0 0}
+.video-preview.scene-active #sceneCanvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;background:#101219}
+.video-preview.scene-active #sceneCanvas.has-cloud{display:block}
+#sceneCanvas.has-cloud~#videoEmpty{display:none}
+#sceneView:not([hidden]){display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0;font-size:12px}
+#sceneView:not([hidden])~.video-controls,#sceneView:not([hidden])~#videoTimeline{display:none}
+#sceneView .button{padding:8px 12px;font-size:12px}
+#sceneView label{margin-left:6px}
+#scenePointSize{width:clamp(92px,12vw,180px);margin:0}
+#scenePointSizeValue{min-width:40px;color:#d9fa77}
+#sceneView span{margin-left:auto;color:#aaaab1}
+.video-panel:has(#sceneControls:not([hidden])) .video-note{display:none}
+@media(min-width:721px){
+  .app:has(.scene-active){height:100vh}
+  .video-layout:has(.scene-active){grid-template-rows:minmax(0,1fr)}
+}

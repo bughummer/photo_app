@@ -37,7 +37,11 @@
           <label hidden>Horizontal field of view (°)<input id="sceneFov" type="number" min="20" max="120" value="60"></label>
           <div class="cube-actions"><button class="button" id="sceneBuild" disabled>Reconstruct walk</button><button class="button" id="sceneStop" disabled>Stop</button></div>
           <label hidden>Reconstructed section<select id="sceneSection" disabled></select></label>
-          <div class="cube-actions"><button class="button" id="sceneSave" disabled>Save colored PLY</button></div>
+          <div class="cube-actions">
+            <button class="button" id="sceneOpen">Open PLY</button>
+            <input type="file" id="scenePlyFile" accept=".ply" hidden>
+            <button class="button" id="sceneSave" disabled>Save colored PLY</button>
+          </div>
           <button class="button" id="sceneDense" title="Requires CUDA" disabled>Build dense cloud (CUDA)</button>
         </div>
         <div id="sculptureControls" hidden></div>
@@ -89,6 +93,14 @@
       </aside>
       <section class="video-workspace" aria-label="Video preview">
         <div class="video-preview"><canvas id="videoCanvas" aria-label="Effect preview"></canvas><canvas id="fracturedVideoCanvas" aria-label="Turbulent Glass preview" hidden></canvas><canvas id="erodedVideoCanvas" aria-label="Eroded Identity preview" hidden></canvas><canvas id="sceneCanvas" width="800" height="520" tabindex="0" aria-label="Scene point cloud. Drag or use arrow keys to rotate, scroll to zoom, Home to reset." hidden></canvas><canvas id="sculptureCanvas" aria-label="Time Sculpture preview" hidden></canvas><canvas id="fanCanvas" aria-label="Afterimage Fan preview" hidden></canvas><canvas id="echoCanvas" aria-label="Temporal Echoes preview" hidden></canvas><canvas id="slitCanvas" aria-label="Slit Scan preview" hidden></canvas><div id="cubeViewport" aria-label="Interactive spacetime volume" hidden></div><div id="videoEmpty">Open a video to preview its frames.</div></div>
+        <div id="sceneView" hidden>
+          <button class="button" id="sceneFit">Fit scene</button>
+          <button class="button" id="sceneFitAll">Fit all points</button>
+          <label for="scenePointSize">Point size</label>
+          <input id="scenePointSize" type="range" min="1" max="10" step=".5" value="3">
+          <output id="scenePointSizeValue" for="scenePointSize">3 px</output>
+          <span>Drag to rotate · Shift-drag to pan · Scroll to zoom</span>
+        </div>
         <div class="video-controls">
           <button id="playVideo" class="button" disabled>Play</button>
           <span id="videoTime">0:00 / 0:00</span>

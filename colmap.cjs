@@ -172,8 +172,10 @@ async function handleColmap(req, res, url) {
       const {model, count} = await largestModel(models);
       const output = join(path, 'sparse.ply');
       await command('model_converter', '--input_path', model, '--output_path', output, '--output_type', 'PLY');
-      Object.assign(workspace, {model, images, sparse:output});
-      step(`${preset.label} · ${matched.device} matching. COLMAP registered ${count} of ${frames} frames in the largest connected model.`, { id:workspace.id });
+      const registration = `COLMAP registered ${count} of ${frames} frames in the largest connected model.` +
+        (count < .75 * frames ? ' Try a shorter interval or a higher sample rate for better overlap.' : '');
+      Object.assign(workspace, {model, images, sparse:output, registration});
+      step(`${preset.label} · ${matched.device} matching. ${registration}`, { id:workspace.id });
     } else {
       if (!ownsModel || !workspace.sparse) throw new Error('Run COLMAP sparse reconstruction first.');
       const { size, iterations } = workspace.preset;
@@ -190,7 +192,7 @@ async function handleColmap(req, res, url) {
       const output = join(dense, 'fused.ply');
       await command('stereo_fusion', '--workspace_path', dense, '--input_type', 'geometric', '--output_path', output);
       workspace.dense = output;
-      step('Dense point cloud ready.', { id:workspace.id });
+      step(`Dense point cloud ready. ${workspace.registration}`, { id:workspace.id });
     }
   } catch (error) {
     if (action === 'sparse') await cleanup().catch(() => {});
