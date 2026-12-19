@@ -28,6 +28,7 @@
               <button class="brush" data-brush="water"><img src="samples/effects/water.webp" alt=""><strong>Water lens</strong><span>Bend light through ripples</span></button>
               <button class="brush" data-brush="nebula"><img src="samples/effects/nebula.webp" alt=""><strong>Nebula ribbons</strong><span>Drag from inside an edge to shape a marbled wake</span></button>
               <button class="brush" data-brush="nebula-touch"><img src="samples/effects/nebula-touch.webp" alt=""><strong>Nebula touch</strong><span>Tap or paint to marble local colors</span></button>
+              <button class="brush" data-brush="nebula-path"><img src="samples/effects/nebula-path.webp" alt=""><strong>Nebula path</strong><span>Paint a curved trail of marble and glowing mist</span></button>
               <button class="brush" data-brush="mirror"><img src="samples/effects/mirror.webp" alt=""><strong>Mirror distortion</strong><span>Fold the image into reflections</span></button>
             </div>
           </details>
@@ -73,10 +74,50 @@
           </details>
         </details>
         <div id="brushControls">
+        <div id="nebulaTools" hidden>
+          <div class="section-label">Nebula path</div>
+          <div class="nebula-row" role="group" aria-label="Nebula brush">
+            <button class="button" data-nebula="path" aria-pressed="true">Path</button>
+            <button class="button" data-nebula="area" aria-pressed="false">Area</button>
+            <button class="button" data-nebula="erase" aria-pressed="false">Erase</button>
+          </div>
+          <p id="nebulaHint" role="status">Start inside your subject and paint toward the end of the wisps. Use Area to limit the effect.</p>
+          <div class="nebula-row">
+            <button class="button" id="nebulaGuides" aria-pressed="false">Show guides</button>
+            <button class="button" id="nebulaClear" disabled>Clear mask</button>
+          </div>
+        </div>
         <label class="slider-label" for="size"><span>Brush size</span><output id="sizeValue">120 px</output></label>
         <input id="size" type="range" min="20" max="400" value="120">
         <label class="slider-label" for="strength"><span>Strength</span><output id="strengthValue">50%</output></label>
         <input id="strength" type="range" min="5" max="100" value="50">
+        <div id="nebulaLook" hidden>
+          <label class="slider-label" for="nebulaPalette">Palette</label>
+          <select id="nebulaPalette">
+            <option value="reef">Reef gold</option>
+            <option value="aurora">Aurora</option>
+            <option value="ember">Ember</option>
+            <option value="pearl">Pearl</option>
+            <option value="custom" disabled>Custom</option>
+          </select>
+          <div class="nebula-colors">
+            <label><input type="color" id="nebulaDeep">Depth</label>
+            <label><input type="color" id="nebulaBody">Ribbon</label>
+            <label><input type="color" id="nebulaLight">Light</label>
+            <label><input type="color" id="nebulaMist">Mist</label>
+          </div>
+          <label class="slider-label" for="nebulaTint">Color mix <output id="nebulaTintValue">80%</output></label>
+          <input type="range" id="nebulaTint" min="0" max="100" value="80">
+          <label class="slider-label" for="nebulaCurl">Curl <output id="nebulaCurlValue">60%</output></label>
+          <input type="range" id="nebulaCurl" min="0" max="100" value="60">
+          <label class="slider-label" for="nebulaGlow">Glow <output id="nebulaGlowValue">55%</output></label>
+          <input type="range" id="nebulaGlow" min="0" max="100" value="55">
+          <div class="nebula-row">
+            <button class="button" id="nebulaVary">New variation</button>
+            <button class="button" id="nebulaKeep" disabled>Keep &amp; new</button>
+          </div>
+          <p>Adjust colors live. Keep &amp; new finishes this layer so you can paint with a different palette.</p>
+        </div>
         <label id="gridOption" class="toggle-row grid-option" for="showGrid"><span><strong>Perspective grid</strong><small>Show guide lines over fragments</small></span><input id="showGrid" type="checkbox"><i aria-hidden="true"></i></label>
         <label class="toggle-row grid-option" for="warmGlow"><span><strong>Warm glow</strong><small>Add light to new Wind trails</small></span><input id="warmGlow" type="checkbox"><i aria-hidden="true"></i></label>
         <div class="divider"></div>
@@ -212,6 +253,7 @@
       <section class="stage" id="stage" aria-label="Image canvas">
         <canvas id="canvas" aria-label="Editable image"></canvas>
         <canvas id="particleCanvas" aria-hidden="true"></canvas>
+        <canvas id="nebulaOverlay" aria-hidden="true" hidden></canvas>
         <canvas id="fracturedCanvas" aria-label="Animated Turbulent Glass preview" hidden></canvas>
         <canvas id="erodedCanvas" aria-label="Animated Eroded Identity preview" hidden></canvas>
         <canvas id="paintityCanvas" aria-label="Animated Paintity preview" hidden></canvas>
@@ -231,6 +273,7 @@
           <div class="try-effects">
             <button id="tryPaint" class="button"><img src="samples/paint-thumb.webp" alt="">Try Painterly</button>
             <button id="trySmoke" class="button"><img src="samples/smoke-thumb.webp" alt="">Try smoky dissolution</button>
+            <button id="tryNebula" class="button"><img src="samples/effects/nebula-path.webp" alt="">Try Nebula path</button>
           </div><p class="formats">JPG, PNG, WEBP · processed locally on your device</p></div>
         <div id="cursor" class="cursor" hidden></div>
         <div id="paintStatus" role="status" hidden></div>
@@ -250,6 +293,7 @@
   <script src="particles.js"></script>
   <script src="effects.js"></script>
   <script src="protection.js"></script>
+  <script src="nebula-path.js"></script>
   <script src="app.js"></script>
   <script type="module" src="fractured/image-studio.mjs"></script>
   <script type="module" src="eroded/image-studio.mjs"></script>

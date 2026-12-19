@@ -122,6 +122,23 @@
 .brush:hover{background:#272930}
 .brush[aria-pressed=true]{border-color:#bcd974;background:#303729;color:#e1ff91}
 .brush[aria-pressed=true] span{color:#cdd2c1}
+#nebulaOverlay{position:absolute;z-index:3;pointer-events:none;max-height:none;max-width:none;box-shadow:none}
+#nebulaOverlay[hidden],.stage:has(#maskTools:not([hidden])) #nebulaOverlay,#nebulaLook:not([hidden])~*{display:none}
+#nebulaTools,#nebulaLook{color:#e9ebef;font-size:13px}
+#nebulaTools .section-label{color:#ddfa92;margin:0 0 12px}
+#nebulaTools p,#nebulaLook p{font-size:12px;line-height:1.5;color:#bfc1cd;margin:10px 0}
+.nebula-row,.nebula-colors{display:flex;align-items:center;gap:6px}
+.nebula-row .button{flex:1;padding:8px 4px;font-size:12px;white-space:nowrap}
+.nebula-row [aria-pressed=true],#nebulaKeep:enabled{background:#363f24;border-color:#a3ba65;color:#e2ffa2}
+#nebulaTools{margin-bottom:18px}
+#brushControls:has(#nebulaTools:not([hidden])) .slider-label{margin-bottom:6px}
+#brushControls:has(#nebulaTools:not([hidden])) input[type=range]{margin-bottom:16px}
+#nebulaPalette{padding:8px;font-size:13px}
+.nebula-colors{margin:10px 0 18px}
+.nebula-colors label{flex:1;min-width:0;color:#c2c4cd;text-align:center;font-size:11px}
+.nebula-colors input{width:100%;height:34px;display:block;background:none;border:1px solid #50545c;padding:2px;margin:0 0 5px;border-radius:8px;cursor:pointer}
+.nebula-colors input::-webkit-color-swatch-wrapper{padding:0}
+.nebula-colors input::-webkit-color-swatch{border:0;border-radius:5px}
 .effect-picker :is(summary,button):focus-visible{outline:2px solid #d9fa77;outline-offset:2px}
 @media(max-width:720px){
   .effect-picker{margin-bottom:12px}

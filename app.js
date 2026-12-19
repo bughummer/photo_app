@@ -13,7 +13,7 @@
   }
 
   const vertex = `#version 300 es
-    in vec2 aPosition;
+    layout(location = 0) in vec2 aPosition;
     out vec2 vUV;
     void main() { vUV = (aPosition + 1.0) * 0.5; gl_Position = vec4(aPosition, 0.0, 1.0); }`;
   const effect = globalThis.PhotoFlowEffects.shader;
@@ -46,19 +46,31 @@
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
-  for (const item of [effectProgram, displayProgram]) {
-    const location = gl.getAttribLocation(item, 'aPosition');
-    gl.useProgram(item);
-    gl.enableVertexAttribArray(location);
-    gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
-  }
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const frameBuffer = gl.createFramebuffer();
   let textures = [];
   let original = null;
   let active = 0;
+  const nebulaPath = createNebulaPath({ gl, canvas, program, makeTexture, bindTarget, copyTexture });
 
-  function makeTexture(source) {
-    const texture = gl.createTexture();
+  function renderPaths() {
+    if (!nebulaPath.dirty) return;
+    active = nebulaPath.render(state.history.at(-1).texture, textures, active);
+    state.dirty = true;
+  }
+  function finishPaths() {
+    renderPaths();
+    if (nebulaPath.editing && !nebulaPath.hasPaths) {
+      gl.deleteTexture(state.history.pop().texture);
+      setButtons();
+    }
+    nebulaPath.clear();
+    state.dragging = false;
+  }
+  $('nebulaKeep').onclick = finishPaths;
+
+  function makeTexture(source, texture = gl.createTexture()) {
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -130,6 +142,12 @@
     $('reset').disabled = !state.ready;
     $('export').disabled = !state.ready;
   }
+  function remember() {
+    state.history.push({ texture: makeTexture(), particles: particles.snapshot() });
+    copyTexture(textures[active], state.history.at(-1).texture);
+    if (state.history.length > 8) gl.deleteTexture(state.history.shift().texture);
+    setButtons();
+  }
   function stopMotion() { state.momentum = null; }
   function brushRadius() { return state.size * canvas.width / canvas.getBoundingClientRect().width / 2; }
   function fitCanvas() {
@@ -143,13 +161,17 @@
     particleCanvas.style.top = `${bounds.top - stageBounds.top}px`;
     particleCanvas.style.width = `${bounds.width}px`;
     particleCanvas.style.height = `${bounds.height}px`;
-    for (const key of ['left','top','width','height']) $('protection').style[key] = particleCanvas.style[key];
+    for (const key of ['left','top','width','height']) {
+      $('protection').style[key] = $('nebulaOverlay').style[key] = particleCanvas.style[key];
+    }
   }
   new ResizeObserver(fitCanvas).observe(stage);
   async function loadImage(file, smokeExample = false) {
     if (!file || !file.type.startsWith('image/')) return;
     try {
       const bitmap = await createImageBitmap(file);
+      nebulaPath.clear();
+      state.dragging = false;
       const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -311,7 +333,7 @@
     cursor.style.height = `${state.size}px`;
   }
   canvas.addEventListener('pointerdown', event => {
-    if (!state.ready) return;
+    if (!state.ready || !event.isPrimary || event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
     state.dragging = true;
     stopMotion();
@@ -319,10 +341,13 @@
     state.strokeSeed = ++state.seed;
     state.pointer = pointFromEvent(event);
     state.strokeStart = state.pointer;
-    state.history.push({ texture: makeTexture(), particles: particles.snapshot() });
-    copyTexture(textures[active], state.history.at(-1).texture);
-    if (state.history.length > 8) gl.deleteTexture(state.history.shift().texture);
-    setButtons();
+    // Keep one clean source for all editable paths, including area corrections.
+    if (!nebulaPath.editing) remember();
+    if (state.brush === 'nebula-path') {
+      nebulaPath.begin(state.pointer, brushRadius());
+      updateCursor(event);
+      return;
+    }
     stroke(state.pointer, { x: 0, y: 0 });
     if (state.brush === 'particle') particles.spawn(state.pointer, { x: 0, y: 0 }, brushRadius(), state.strength, state.brushMaskPixels, $('keepMoving').checked);
     if (state.brush === 'fragment') particles.spawnFragments(state.pointer, { x: 0, y: 0 }, brushRadius(), state.strength, state.brushMaskPixels, $('keepMoving').checked);
@@ -332,7 +357,11 @@
   });
   canvas.addEventListener('pointermove', event => {
     updateCursor(event);
-    if (!state.dragging) return;
+    if (!state.dragging || !event.isPrimary) return;
+    if (state.brush === 'nebula-path') {
+      nebulaPath.move(pointFromEvent(event));
+      return;
+    }
     const point = pointFromEvent(event);
     const delta = { x: point.x - state.pointer.x, y: point.y - state.pointer.y };
     const distance = Math.hypot(delta.x, delta.y);
@@ -358,9 +387,14 @@
       state.lastDelta = { x: state.direction.x * speed, y: state.direction.y * speed };
     }
   });
-  function endStroke() {
+  function endStroke(event) {
     if (!state.dragging) return;
     state.dragging = false;
+    if (state.brush === 'nebula-path') {
+      if (event.type === 'pointerup') nebulaPath.move(pointFromEvent(event));
+      nebulaPath.end();
+      return;
+    }
     if (!['particle','fragment','wind','dissolve','pointcloud','nebula-touch'].includes(state.brush) && $('keepMoving').checked && state.lastDelta && Math.hypot(state.lastDelta.x, state.lastDelta.y) > 1) {
       state.momentum = { point: { ...state.pointer }, delta: { ...state.lastDelta }, life: 0 };
     }
@@ -368,6 +402,7 @@
   }
   canvas.addEventListener('pointerup', endStroke);
   canvas.addEventListener('pointercancel', endStroke);
+  canvas.addEventListener('lostpointercapture', endStroke);
   canvas.addEventListener('pointerleave', () => { if (!state.dragging) $('cursor').hidden = true; });
   function tick() {
     const moving = state.momentum;
@@ -380,6 +415,7 @@
       if (Math.hypot(moving.delta.x, moving.delta.y) < 0.3 || moving.life > 180 || !($('keepMoving').checked)) stopMotion();
       else stroke(moving.point, moving.delta, state.brush === 'nebula' ? 1 : 0.45);
     }
+    renderPaths();
     if (state.dirty) draw();
     particles.tick($('keepMoving').checked);
     requestAnimationFrame(tick);
@@ -388,8 +424,9 @@
 
   for (const id of ['openTop','openEmpty']) $(id).addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', event => { loadImage(event.target.files[0]); event.target.value = ''; });
+  const examples = document.querySelectorAll('.try-effects button');
   async function loadExample(brush) {
-    $('tryPaint').disabled = $('trySmoke').disabled = true;
+    for (const button of examples) button.disabled = true;
     try {
       const response = await fetch('samples/portrait.webp');
       if (!response.ok) throw new Error('Portrait unavailable');
@@ -397,14 +434,19 @@
       if (state.ready) return;
       document.querySelector('[data-brush="' + brush + '"]').click();
       await loadImage(file, brush === 'smoky-dissolution');
+      if (state.ready && brush === 'nebula-path' && state.brush === brush) {
+        remember();
+        nebulaPath.example();
+      }
     } catch (error) {
       alert('Could not load the sample. ' + error.message);
     } finally {
-      $('tryPaint').disabled = $('trySmoke').disabled = false;
+      for (const button of examples) button.disabled = false;
     }
   }
   $('trySmoke').addEventListener('click', () => loadExample('smoky-dissolution'));
   $('tryPaint').addEventListener('click', () => loadExample('painterly'));
+  $('tryNebula').addEventListener('click', () => loadExample('nebula-path'));
   let pendingBrushUpdate = 0;
   $('shapeSeed').value = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000000;
   const scheduleGeneratedBrush = () => {
@@ -468,13 +510,16 @@
     group.querySelector('summary').append(count);
   }
   function selectEffect(button) {
+    const path = button.dataset.brush === 'nebula-path';
+    if (state.brush === 'nebula-path' && !path) finishPaths();
+    $('nebulaTools').hidden = $('nebulaLook').hidden = !path;
     if (button.dataset.brush.startsWith('nebula') || state.brush === 'nebula') stopMotion();
     state.brush = button.dataset.brush;
     $('brushMotion').hidden = state.brush === 'nebula-touch';
     for (const item of effects) item.setAttribute('aria-pressed', item === button);
     $('currentEffect').textContent = button.querySelector('strong').textContent;
-    // The sample shortcuts and “Add smoke to painting” can select a hidden effect.
-    button.closest('.effect-group').open = true;
+    // Put the path controls in view. Other shortcuts reveal their selected effect.
+    button.closest('.effect-group').open = !path;
     if (compactPicker.matches) {
       picker.open = false;
       picker.querySelector('summary').focus({preventScroll:true});
@@ -492,6 +537,11 @@
   $('undo').addEventListener('click', () => {
     if (!state.history.length) return;
     stopMotion();
+    if (nebulaPath.editing) {
+      state.dragging = false;
+      if (nebulaPath.undo()) return;
+      nebulaPath.clear();
+    }
     const previous = state.history.pop();
     copyTexture(previous.texture, textures[active]);
     gl.deleteTexture(previous.texture);
@@ -502,6 +552,8 @@
   $('reset').addEventListener('click', () => {
     if (!state.ready) return;
     stopMotion();
+    nebulaPath.clear();
+    state.dragging = false;
     state.history.forEach(entry => gl.deleteTexture(entry.texture));
     state.history = [];
     copyTexture(original, textures[active]);
@@ -516,6 +568,7 @@
     if (['paintity', 'turbulent-ink', 'liquid-displacement', 'smoky-dissolution', 'painterly'].includes(state.brush) && window.PhotoFlowPaintityImage) { window.PhotoFlowPaintityImage.exportStill(); return; }
     stopMotion();
     particles.stop();
+    renderPaths();
     draw();
     particles.render();
     const output = document.createElement('canvas');

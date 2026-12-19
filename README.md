@@ -4,11 +4,11 @@ Photo Flow Studio is a local photo and video editor for moving color and animati
 
 ## Photo effects
 
-Open **Effects** to browse the 23 photo effects. Each thumbnail shows the effect on the same sample portrait. Opening a group leaves your current effect and settings in place. Choose a thumbnail to switch effects.
+Open **Effects** to browse the 24 photo effects. Each thumbnail shows the effect on the same sample portrait. Opening a group leaves your current effect and settings in place. Choose a thumbnail to switch effects.
 
 | Group | Effects |
 | --- | --- |
-| Movement & reflections | Fluid smear, Swirl, Bulge, Water lens, Nebula ribbons, Nebula touch, Mirror distortion |
+| Movement & reflections | Fluid smear, Swirl, Bulge, Water lens, Nebula ribbons, Nebula touch, Nebula path, Mirror distortion |
 | Particles & glitch | Particle bloom, Fragment field, Disperse, Point cloud, Wind trails, Digital glitch |
 | Paint & brushwork | Paint pull, Painterly dissolve, Paintity, Painterly |
 | Smoke, ink & glass | Smoke, Smoky dissolution, Turbulent Ink, Turbulent Glass, Liquid Displacement, Eroded Identity |
@@ -16,6 +16,17 @@ Open **Effects** to browse the 23 photo effects. Each thumbnail shows the effect
 The **Effects** heading shows the selected effect. Collapse it to make room for the controls. On a phone, the list closes automatically after you pick an effect. Tap **Effects** below the photo to reopen it.
 
 Click or tap with **Nebula touch** to marble the colors under the brush. Hold and paint to cover a larger area. Each stroke stops at release. For a long, fading trail, choose **Nebula ribbons** and drag outward from a colorful edge.
+
+## Nebula path
+
+Choose **Try Nebula path** on the start screen to experiment with two editable trails on a portrait. For your own photo, open it and choose **Effects → Movement & reflections → Nebula path**.
+
+1. Choose **Area** and brush over the parts of the photo where you want marbling. Leave the area unpainted to use the full width of each path.
+2. Choose **Path**. Start just inside a colorful edge and draw a curve into the background. The brush pulls detail from the starting point into glowing folds, then fades to mist. Adjust **Brush size** before each stroke. For finer wisps, add a second, narrower path.
+3. Use **Erase** to trim the effect or **Area** to reveal more. **Show guides** displays the selection and stroke direction. **Clear mask** reveals the full paths.
+4. Try **Reef gold** for teal, gold and green, or choose your own **Depth**, **Ribbon**, **Light** and **Mist** colors. Lower **Color mix** to keep more of the photo's colors. Adjust **Strength**, **Curl** or **Glow** live. **New variation** changes the folds while keeping your paths.
+
+**Undo** removes one stroke or mask edit at a time. **Keep & new** finishes the current layer so you can paint another with different colors. Switching effects also finishes the layer. **Export PNG** saves the image without guides at the editor's working size, up to 1800 pixels on the long side.
 
 ## Painterly
 
