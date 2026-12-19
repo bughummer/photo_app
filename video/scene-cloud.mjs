@@ -1,3 +1,4 @@
+import { runColmapJob } from './colmap-client.mjs';
 import * as THREE from '../node_modules/three/build/three.module.js';
 import { createPointCloudViewer } from './point-cloud-viewer.mjs';
 import { colmapPresets, defaultColmapPreset } from './colmap-presets.mjs';
@@ -159,28 +160,7 @@ export function mountSceneCloud(getMedia,status,download) {
     $('sceneDense').disabled=true;
     status(mode==='sparse' ? 'Sending video to the local COLMAP process…' : 'Starting dense reconstruction…');
     try {
-      const headers={'X-Photo-Flow':'colmap'};
-      const endpoint='/api/colmap/'+mode;
-      const response=await fetch(endpoint+'?'+new URLSearchParams(params), {
-        method:'POST',headers,body:file,signal:run.signal
-      });
-      if(!response.ok) throw new Error(await response.text());
-      let pending='', id, message;
-      for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
-        pending+=chunk;
-        const lines=pending.split('\n');
-        pending=lines.pop();
-        for(const line of lines){
-          const event=JSON.parse(line);
-          if(event.error)throw new Error(event.message);
-          message=event.message;
-          if(event.id)id=event.id;
-          if(controller===run)status(message);
-        }
-      }
-      if(!id)throw new Error('COLMAP stopped before producing a point cloud.');
-      const result=await fetch(endpoint+'?'+new URLSearchParams({id}),{headers,signal:run.signal});
-      if(!result.ok)throw new Error('Could not read the COLMAP point cloud.');
+      const {id, message, result} = await runColmapJob(mode, params, file, run.signal, status);
       await displayPLY(await result.blob(), run, message, mode);
       if (controller !== run || run.signal.aborted) return;
       colmapId = id;

@@ -1,4 +1,5 @@
 import { mountSceneCloud } from './scene-cloud.mjs';
+import { mountTimeControls } from './time-controls.mjs';
 import { TimeSculptureRenderer, sculptureSampling } from './time-sculpture.mjs';
 import { mountSculptureControls } from './sculpture-controls.mjs';
 import { AfterimageFanRenderer } from './afterimage-fan.mjs';
@@ -37,6 +38,7 @@ let temporal = null;
 let cube = null;
 const isSceneCloud = () => $('videoEffect').value === 'scene-cloud';
 const sceneCloud = mountSceneCloud(()=>media,status,download);
+const timeArt = mountTimeControls(()=>media,status,download,pauseForSnapshot);
 const isSculpture = () => $('videoEffect').value === 'time-sculpture';
 let sculpture = null;
 let sculptureLoading = null;
@@ -294,6 +296,7 @@ function restoreCubeParameters() {
 }
 
 function syncEffectControls(announce = true) {
+  timeArt.sync();
   const temporalEffect = isCube() || isSlit() || isSceneCloud();
   $('sceneControls').hidden = $('sceneCanvas').hidden = !isSceneCloud();
   $('sceneBuild').disabled = !media || exporting;
@@ -302,7 +305,7 @@ function syncEffectControls(announce = true) {
   $('sculptureControls').hidden = !isSculpture();
   $('sculptureCanvas').hidden = !isSculpture();
   canvas.parentElement.classList.toggle('sculpture-active', isSculpture());
-  $('frameEffectControls').hidden = isSculpture() || temporalEffect || usesHistory() || isFractured() || isEroded();
+  $('frameEffectControls').hidden = timeArt.active() || isSculpture() || temporalEffect || usesHistory() || isFractured() || isEroded();
   $('fracturedVideoControls').hidden = !isFractured();
   $('erodedVideoControls').hidden = !isEroded();
   $('fanControls').hidden = !isFan();
@@ -349,7 +352,7 @@ function syncEffectControls(announce = true) {
   } else if (isEroded() && media) {
     try { ensureEroded(); erodedHandles?.update(erodedControls.get().anchors,erodedControls.get().showAnchors); if(announce)status('Eroded Identity ready. Play or scrub the video.'); }
     catch(error){status(error.message,true)}
-  } else if (media && !isSculpture()) scheduleExtract(video.currentTime);
+  } else if (media && !isSculpture() && !timeArt.active()) scheduleExtract(video.currentTime);
 }
 
 function status(message, error = false) {
@@ -368,9 +371,11 @@ function updateTime(time = video.currentTime) {
   $('videoTime').textContent = `${formatTime(time)} / ${formatTime(media.duration)}`;
 }
 
-function renderLive() {
+function renderLive(frameTime = video.currentTime) {
   if (!media || video.readyState < 2) return;
-  if (isSculpture()) {
+  if (timeArt.active()) {
+    timeArt.live(video, frameTime);
+  } else if (isSculpture()) {
     sculpture?.render(video.currentTime, sculptureOptions, video);
   } else if (usesHistory()) {
     if (!echoRenderer) return;
@@ -399,7 +404,16 @@ function renderLive() {
 
 function stopFrameLoop() {
   if (frameCallback && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(frameCallback);
+  else if (frameCallback) cancelAnimationFrame(frameCallback);
   frameCallback = 0;
+}
+
+function pauseForSnapshot() {
+  media.pause();
+  stopFrameLoop();
+  clearTimeout(seekTimer);
+  $('playVideo').textContent = 'Play';
+  return video.currentTime;
 }
 
 function startFrameLoop() {
@@ -407,7 +421,7 @@ function startFrameLoop() {
   const next = () => {
     if (!media || video.paused) return;
     if (video.requestVideoFrameCallback) {
-      frameCallback = video.requestVideoFrameCallback(() => { renderLive(); next(); });
+      frameCallback = video.requestVideoFrameCallback((_, frame) => { renderLive(frame.mediaTime); next(); });
     } else {
       frameCallback = requestAnimationFrame(() => { renderLive(); next(); });
     }
@@ -419,6 +433,10 @@ async function renderExtracted(time) {
   if (!media || !renderer) return;
   const version = ++seekVersion;
   const current = media;
+  if (timeArt.active()) {
+    if (await timeArt.seek(time) && version === seekVersion) updateTime(time);
+    return;
+  }
   if (isSceneCloud()) return;
   if (isSculpture()) {
     try { await prepareSculpture(); }
@@ -493,6 +511,7 @@ function closeMedia() {
   seekVersion++;
   clearTimeout(seekTimer);
   stopFrameLoop();
+  timeArt.resetMedia();
   disposeFracture();
   disposeEroded();
   $('erodedVideoCanvas').hidden = true;
@@ -548,6 +567,8 @@ async function openFile(file) {
     restoreEchoParameters();
     $('sceneStart').value = '0';
     $('sceneEnd').value = String(details.duration);
+    $('timeStart').value = '0';
+    $('timeEnd').value = String(Math.min(Math.floor(details.duration * 1000)/1000,10));
     $('slitStartTime').value = '0';
     $('slitEndTime').value = String(details.duration);
     restoreSlitParameters();
@@ -563,8 +584,9 @@ async function openFile(file) {
     controls(true, details.exportAvailable);
     syncEffectControls();
     await renderExtracted(0);
-    if (!isSceneCloud() && !isSculpture() && !isCube() && !isSlit() && !usesHistory() && !isFractured() && !isEroded()) status(details.exportAvailable ? 'Ready. Drag on the frame to position the effect, or scrub the timeline.' : `Preview ready. ${details.exportReason} Frame PNG export is available.`);
+    if (!timeArt.active() && !isSceneCloud() && !isSculpture() && !isCube() && !isSlit() && !usesHistory() && !isFractured() && !isEroded()) status(details.exportAvailable ? 'Ready. Drag on the frame to position the effect, or scrub the timeline.' : `Preview ready. ${details.exportReason} Frame PNG export is available.`);
   } catch (error) {
+    if (openedSession !== session || error.name === 'AbortError') return;
     closeMedia();
     $('videoEmpty').textContent = error.message;
     status(error.message, true);
@@ -576,7 +598,10 @@ $('videoFile').addEventListener('change', event => { openFile(event.target.files
 $('playVideo').addEventListener('click', async () => {
   if (!media) return;
   try {
-    if (video.paused) { await media.play(); $('playVideo').textContent = 'Pause'; startFrameLoop(); }
+    if (video.paused) {
+      if (timeArt.active()) { clearTimeout(seekTimer); timeArt.cancelSeek(); }
+      await media.play(); $('playVideo').textContent = 'Pause'; startFrameLoop();
+    }
     else { media.pause(); $('playVideo').textContent = 'Play'; stopFrameLoop(); await renderExtracted(video.currentTime); }
   } catch (error) { status(error.message, true); }
 });
@@ -584,6 +609,7 @@ video.addEventListener('ended', () => { $('playVideo').textContent = 'Play'; sto
 video.addEventListener('timeupdate', () => { if (media && !video.seeking) updateTime(); });
 $('videoTimeline').addEventListener('input', event => {
   if (!media) return;
+  timeArt.cancelSeek();
   media.pause();
   stopFrameLoop();
   $('playVideo').textContent = 'Play';
@@ -595,6 +621,7 @@ $('videoTimeline').addEventListener('input', event => {
 
 function updateEffect() {
   const name = $('videoEffect').value;
+  clearTimeout(seekTimer);
   ++seekVersion;
   if (!isSceneCloud()) sceneCloud.reset();
   if (!isSculpture() && (sculpture || sculptureLoading)) disposeSculpture();
@@ -605,6 +632,16 @@ function updateEffect() {
     slitGeneration++; clearTimeout(slitTimer); slitAbort?.abort(); slitAbort = null;
     if (slitSampling) { temporal?.cancel(); slitSampling = false; $('slitCancel').disabled = true; }
     if (slitVolume) { slitVolume = null; $('slitExport').disabled = true; $('slitCanvas').width = 0; $('slitCanvas').height = 0; if (!cube?.volume) temporal?.clear(); }
+  }
+  if (timeArt.active()) {
+    try {
+      syncEffectControls();
+      if (media?.width) {
+        if (video.paused) scheduleExtract(video.currentTime);
+        else renderLive();
+      }
+    } catch (error) { status(error.message,true); }
+    return;
   }
   if (isSculpture()) { syncEffectControls(); if (media) scheduleExtract(video.currentTime); return; }
   if (isSceneCloud() || name === 'spacetime' || name === 'slit-scan') { syncEffectControls(); return; }
@@ -770,25 +807,26 @@ function download(blob, name) {
 $('extractFrame').addEventListener('click', async () => {
   if (!media) return;
   try {
-    await renderExtracted(video.currentTime);
-    const target = isSculpture() ? $('sculptureCanvas') : isFan() ? $('fanCanvas') : isEcho() ? $('echoCanvas') : isFractured() ? $('fracturedVideoCanvas') : isEroded() ? $('erodedVideoCanvas') : canvas;
+    if (timeArt.active()) {
+      if (!await timeArt.seek(pauseForSnapshot())) return;
+    } else await renderExtracted(video.currentTime);
+    const target = timeArt.active() ? $('timeCanvas') : isSculpture() ? $('sculptureCanvas') : isFan() ? $('fanCanvas') : isEcho() ? $('echoCanvas') : isFractured() ? $('fracturedVideoCanvas') : isEroded() ? $('erodedVideoCanvas') : canvas;
     const blob = await new Promise(resolve => target.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('Could not make a PNG from this frame.');
     download(blob, 'photo-flow-frame.png');
     status(`Saved a frame at ${formatTime(video.currentTime)}.`);
-  } catch (error) { status(error.message, true); }
+  } catch (error) { if (error.name !== 'AbortError') status(error.message, true); }
 });
 
 $('exportVideo').addEventListener('click', async () => {
   if (!media || exporting) return;
   exporting = true;
-  media.pause();
-  stopFrameLoop();
-  $('playVideo').textContent = 'Play';
+  pauseForSnapshot();
+  timeArt.cancelSeek();
   $('exportVideo').disabled = true;
   status('Exporting MP4 locally… 0%');
   try {
-    const exportEffect = isSculpture() ? {name:'time-sculpture', ...sculptureOptions} : usesHistory() ? { name: $('videoEffect').value, ...echoOptions() } : isFractured() ? { name:'fractured-identity',...fractureControls.get() } : isEroded() ? {name:'eroded-identity',...erodedControls.get()} : effect;
+    const exportEffect = timeArt.active() ? timeArt.snapshot() : isSculpture() ? {name:'time-sculpture', ...sculptureOptions} : usesHistory() ? { name: $('videoEffect').value, ...echoOptions() } : isFractured() ? { name:'fractured-identity',...fractureControls.get() } : isEroded() ? {name:'eroded-identity',...erodedControls.get()} : effect;
     const { buffer, audioWarning } = await media.export(exportEffect, progress => status(`Exporting MP4 locally… ${Math.round(progress * 100)}%`));
     download(new Blob([buffer], { type: 'video/mp4' }), 'photo-flow-video.mp4');
     status(audioWarning || 'MP4 exported with original AAC audio when present.');

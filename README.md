@@ -71,6 +71,27 @@ Images are processed locally. Fragment field, Particle bloom, and Point cloud ar
 
 ## Video Studio Stage 1
 
+### Time effects
+
+Open a clip, then choose a tool under **Effect → Time effects**. Press **Play**, drag the timeline or click **Preview motion** to move past the first frame. These effects use up to 1.5 seconds of earlier footage. At the very start there is no trail yet. A steady camera makes it easier to isolate the moving subject.
+
+| Effect | How to use it |
+| --- | --- |
+| Temporal Long Exposure | Set the shutter length. Average softens movement, Lighten keeps bright trails, Add light accumulates excess brightness, Median suppresses passing subjects, and Motion weighted emphasizes change. |
+| Temporal Fractal | Click or drag on the subject to place the spiral. Change its reach, direction, curl and recursion. Choose source colors, Ember or Aurora. |
+| Temporal Decay | Aim the particles behind the movement. Adjust dissolve, drift, scatter and particle size. Raise the motion threshold to ignore small changes in the background. |
+| Motion Topography | Movement raises a colored surface. Adjust its height, smoothing and contour density. Drag to rotate or scroll to zoom. |
+| Temporal Paint | Full canvas paints with a mix of moments. Brush only leaves the rest of the image unchanged. Choose a delay and paint directly on the preview. **Advance time along stroke** draws progressively closer to the current frame. Use the eraser or undo individual strokes. |
+| 4D Photography | Layer colored points from multiple poses along a time axis. Choose **Motion only** to hide the background. Adjust the latest slice and its width to isolate a moment. Drag to orbit or scroll to zoom. |
+
+In either 3D view, the arrow keys rotate and **Home** resets the camera. **Save frame PNG** and **Export MP4** include your camera angle and settings. Paint delays are relative to the selected time window and follow playback. Opening another clip clears the brush strokes and any reconstruction. The six effects use a local WebGL 2 frame history of at most 37 samples, capped at 720 pixels on the long side. MP4 export uses 24 fps, supports clips up to 60 seconds, and copies compatible AAC audio.
+
+**4D Photography** uses time as depth by default. Each point represents an image position and a sampled instant. For a camera moving through a scene, expand **Scene depth with COLMAP**, choose an interval and select **Reconstruct depth**. This runs the Balanced sparse preset and fits the largest connected model. It displays static landmarks over their first-to-last observation intervals, including any gaps. Shots with little parallax may fail. Moving subjects are best viewed in the default time mode. The reconstruction does not infer a moving object's physical 3D geometry. For MP4, choose an interval covering the clip to avoid empty sections.
+
+**Save timed PLY** exports the points in the selected slices with color, relative XYZ and a float `time` field in clip seconds. In COLMAP mode, `time` is the first observation and XYZ is normalized scene geometry. Open it under **Scene Point Cloud → Open PLY** for a static view.
+
+### Scene Point Cloud
+
 Street reconstruction needs **FFmpeg** and **COLMAP** on the computer running Video Studio. Install FFmpeg on PATH or set `FFMPEG_BIN` to its executable path.
 
 On **Windows x64 with an NVIDIA GPU**, choose **Scene Point Cloud → COLMAP → Reconstruct walk** in the desktop app. If COLMAP is missing, click **Install COLMAP**. Video Studio downloads the [official CUDA build](https://github.com/colmap/colmap/releases/tag/4.2.1) (395 MiB), checks its SHA-256, installs it under `%LOCALAPPDATA%\Photo Flow Studio`, and continues the reconstruction. For the browser version, run `npm run install:colmap` in the project folder first. Windows needs a current NVIDIA driver for CUDA and the [Microsoft Visual C++ x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).

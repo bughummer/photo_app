@@ -39,3 +39,29 @@
   .app:has(.scene-active){height:100vh}
   .video-layout:has(.scene-active){grid-template-rows:minmax(0,1fr)}
 }
+
+.video-preview.time-active #videoCanvas,#timeCanvas[hidden]{display:none!important}
+.video-preview #timeCanvas{cursor:default;touch-action:none}
+#timeCanvas.place{cursor:crosshair}
+#timeCanvas.orbit{cursor:grab}
+#timeCanvas.orbit:active{cursor:grabbing}
+#timeControls .slider-label{margin:14px 0 6px;font-size:12px}
+#timeControls input[type=range]{width:100%;display:block;margin:0}
+#timeControls output{color:#d9fa77;font-variant-numeric:tabular-nums}
+#timeControls .time-title,#timeDepth summary{padding:13px 0 2px;font-size:13px;font-weight:600;border-top:1px solid #383941}
+#timeBrush,#timeCloud{margin-top:18px}
+#timeControls .cube-actions{margin:16px 0}
+#timeControls .button{font-size:12px;padding:8px}
+#timeControls [aria-pressed=true]{border-color:#c4dd83;color:#e1ff91;background:#303729}
+#timeDepth summary{cursor:pointer}
+#timeSwitch{margin:10px 0 0}
+#timeModelStatus{overflow-wrap:anywhere}
+#timeHint{color:#c5c7d0}
+#timeSize{font-variant-numeric:tabular-nums;margin:18px 0 0}
+#timeControls .cube-check{font-size:12px}
+#timeControls .cube-check input{accent-color:#d9fa77}
+.video-panel:has(#timeControls:not([hidden])) .video-note{margin-top:14px}
+@media(min-width:721px){
+  .app:has(.time-active){height:100vh}
+  .video-layout:has(.time-active){grid-template-rows:minmax(0,1fr)}
+}

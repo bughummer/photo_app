@@ -7,6 +7,7 @@ const { tmpdir } = require('node:os');
 const { dirname, join } = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { resolveColmap } = require('./scripts/install-colmap.cjs');
+const { timedLandmarks } = require('./colmap-time.cjs');
 
 const ffmpeg = process.env.FFMPEG_BIN || 'ffmpeg';
 let workspace, busy = false, active;
@@ -78,6 +79,13 @@ async function handleColmap(req, res, url) {
   const { colmapPresets, defaultColmapPreset } = await import('./video/colmap-presets.mjs');
   const action = url.pathname.split('/').at(-1);
   const ownsModel = workspace && workspace.id === url.searchParams.get('id');
+  if (req.method === 'GET' && ownsModel && action === 'time' && workspace.model) {
+    try {
+      const data = await timedLandmarks(workspace);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }).end(data);
+    } catch (error) { res.writeHead(500).end(error.message); }
+    return;
+  }
   if (req.method === 'GET' && ownsModel && ['sparse', 'dense'].includes(action) && workspace[action]) {
     res.setHeader('Content-Type', 'application/octet-stream');
     await pipeline(createReadStream(workspace[action]), res).catch(() => {});
@@ -174,7 +182,7 @@ async function handleColmap(req, res, url) {
       await command('model_converter', '--input_path', model, '--output_path', output, '--output_type', 'PLY');
       const registration = `COLMAP registered ${count} of ${frames} frames in the largest connected model.` +
         (count < .75 * frames ? ' Try a shorter interval or a higher sample rate for better overlap.' : '');
-      Object.assign(workspace, {model, images, sparse:output, registration});
+      Object.assign(workspace, {model, images, start, fps, sparse:output, registration});
       step(`${preset.label} · ${matched.device} matching. ${registration}`, { id:workspace.id });
     } else {
       if (!ownsModel || !workspace.sparse) throw new Error('Run COLMAP sparse reconstruction first.');

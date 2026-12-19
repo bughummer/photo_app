@@ -18,6 +18,48 @@
         <div class="section-label">VIDEO EFFECT</div>
         <label for="videoEffect">Effect</label>
         <select id="videoEffect"><option value="none">Original video</option><option value="fractured-identity">Turbulent Glass</option><option value="eroded-identity">Eroded Identity</option><option value="scene-cloud">Scene Point Cloud</option><option value="time-sculpture">Time Sculpture</option><option value="afterimage-fan">Afterimage Fan</option><option value="temporal-echoes">Temporal Echoes</option><option value="slit-scan">Slit Scan</option><option value="spacetime">Spacetime Cube</option></select>
+        <div id="timeControls" hidden>
+          <p id="timeHint"></p>
+          <div class="cube-actions">
+            <button id="timePreview" class="button">Preview motion</button>
+            <button id="timeReset" class="button">Reset settings</button>
+          </div>
+          <div id="timeSettings"></div>
+          <div id="timeBrush" hidden>
+            <div class="time-title">Time brush</div>
+            <label class="slider-label" for="paintDelay">Brush delay <output id="paintDelayValue"></output></label>
+            <input type="range" id="paintDelay" min="0" max="100" value="85">
+            <label class="slider-label" for="paintWidth">Brush size <output id="paintWidthValue"></output></label>
+            <input type="range" id="paintWidth" min="4" max="300" value="80">
+            <label class="cube-check"><input id="paintAdvance" type="checkbox" checked> Advance time along stroke</label>
+            <div class="cube-actions">
+              <button class="button" id="paintErase" aria-pressed="false">Eraser</button>
+              <button class="button" id="paintUndo" disabled>Undo</button>
+              <button class="button" id="paintClear" disabled>Clear strokes</button>
+            </div>
+          </div>
+          <div id="timeCloud" hidden>
+            <div class="cube-actions">
+              <button id="timeIsolate" class="button" aria-pressed="false">Motion only</button>
+              <button id="timeSavePLY" class="button" disabled>Save timed PLY</button>
+            </div>
+            <details id="timeDepth">
+              <summary>Scene depth with COLMAP</summary>
+              <p>For moving cameras. Reconstruct static landmarks and show each one from its first to last sighting. Requires FFmpeg and COLMAP.</p>
+              <div class="cube-pair">
+                <label>Start (s)<input type="number" id="timeStart" min="0" step="any" value="0"></label>
+                <label>End (s)<input type="number" id="timeEnd" min="0" step="any" value="10"></label>
+              </div>
+              <div class="cube-actions">
+                <button class="button" id="timeBuild" disabled>Reconstruct depth</button>
+                <button class="button" id="timeStop" disabled>Stop</button>
+              </div>
+              <p id="timeModelStatus" role="status"></p>
+            </details>
+            <button class="button" id="timeSwitch" hidden>Use time as depth</button>
+          </div>
+          <p id="timeSize"></p>
+        </div>
         <div id="frameEffectControls">
           <p>Choose an effect, then click or drag on the frame to place it. The same settings apply across the clip.</p>
           <label class="slider-label" for="videoSize"><span>Area</span><output id="videoSizeValue">35%</output></label>
@@ -92,7 +134,7 @@
         <p class="video-note">Playback keeps the source audio. MP4 export copies AAC audio when supported. Stage 1 exports up to 60 seconds at a working resolution of 1280 pixels.</p>
       </aside>
       <section class="video-workspace" aria-label="Video preview">
-        <div class="video-preview"><canvas id="videoCanvas" aria-label="Effect preview"></canvas><canvas id="fracturedVideoCanvas" aria-label="Turbulent Glass preview" hidden></canvas><canvas id="erodedVideoCanvas" aria-label="Eroded Identity preview" hidden></canvas><canvas id="sceneCanvas" width="800" height="520" tabindex="0" aria-label="Scene point cloud. Drag or use arrow keys to rotate, scroll to zoom, Home to reset." hidden></canvas><canvas id="sculptureCanvas" aria-label="Time Sculpture preview" hidden></canvas><canvas id="fanCanvas" aria-label="Afterimage Fan preview" hidden></canvas><canvas id="echoCanvas" aria-label="Temporal Echoes preview" hidden></canvas><canvas id="slitCanvas" aria-label="Slit Scan preview" hidden></canvas><div id="cubeViewport" aria-label="Interactive spacetime volume" hidden></div><div id="videoEmpty">Open a video to preview its frames.</div></div>
+        <div class="video-preview"><canvas id="timeCanvas" aria-label="Temporal effect preview" tabindex="0" hidden></canvas><canvas id="videoCanvas" aria-label="Effect preview"></canvas><canvas id="fracturedVideoCanvas" aria-label="Turbulent Glass preview" hidden></canvas><canvas id="erodedVideoCanvas" aria-label="Eroded Identity preview" hidden></canvas><canvas id="sceneCanvas" width="800" height="520" tabindex="0" aria-label="Scene point cloud. Drag or use arrow keys to rotate, scroll to zoom, Home to reset." hidden></canvas><canvas id="sculptureCanvas" aria-label="Time Sculpture preview" hidden></canvas><canvas id="fanCanvas" aria-label="Afterimage Fan preview" hidden></canvas><canvas id="echoCanvas" aria-label="Temporal Echoes preview" hidden></canvas><canvas id="slitCanvas" aria-label="Slit Scan preview" hidden></canvas><div id="cubeViewport" aria-label="Interactive spacetime volume" hidden></div><div id="videoEmpty">Open a video to preview its frames.</div></div>
         <div id="sceneView" hidden>
           <button class="button" id="sceneFit">Fit scene</button>
           <button class="button" id="sceneFitAll">Fit all points</button>

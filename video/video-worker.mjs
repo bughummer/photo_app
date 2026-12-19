@@ -1,4 +1,6 @@
 import { TimeSculptureRenderer, sculptureSampling } from './time-sculpture.mjs';
+import { isTimeEffect, timeSize } from './time-effects.mjs';
+import { TimeRenderer } from './time-renderer.mjs';
 import { AfterimageFanRenderer } from './afterimage-fan.mjs';
 import { Input, ALL_FORMATS, BlobSource, VideoSampleSink, Output, Mp4OutputFormat, BufferTarget, CanvasSource, EncodedPacketSink, EncodedAudioPacketSource, canEncodeVideo } from '../node_modules/mediabunny/dist/bundles/mediabunny.mjs';
 import { frameTimes, clampTime } from './timeline.mjs';
@@ -93,12 +95,14 @@ async function sampleRange(options, requestId, reportProgress = true) {
   let index = 0;
   try {
     for await (const sample of samples.samplesAtTimestamps(times)) {
-      if (canceledRanges.has(requestId)) throw new Error('Temporal sampling canceled.');
+      if (canceledRanges.has(requestId)) { sample?.close(); throw new Error('Temporal sampling canceled.'); }
       if (!sample) throw new Error(`No video frame was decoded at ${times[index].toFixed(3)} seconds.`);
       try {
         context.clearRect(0, 0, width, height);
         sample.draw(context, 0, 0, width, height);
-        setFrame(volume, context.getImageData(0, 0, width, height).data, index, width, height, count);
+        const pixels = context.getImageData(0, 0, width, height).data;
+        if (options.topDown) volume.set(pixels, index * pixels.length);
+        else setFrame(volume, pixels, index, width, height, count);
       } finally { sample.close(); }
       index++;
       if (reportProgress && (index % 4 === 0 || index === count)) self.postMessage({ type: 'progress', id: requestId, value: index / count });
@@ -144,15 +148,15 @@ async function exportVideo(effect, requestId) {
   if (!file) throw new Error('Open a video before exporting.');
   if (duration > 60) throw new Error('Stage 1 export is limited to 60 seconds. Trim the clip first or choose a shorter video.');
   const sculpture = effect?.name === 'time-sculpture';
+  const timeArt = isTimeEffect(effect?.name);
   const fan = effect?.name === 'afterimage-fan';
   const echo = fan || effect?.name === 'temporal-echoes';
   const fractured = effect?.name === 'fractured-identity';
   const eroded = effect?.name === 'eroded-identity';
   const fractureParams = fractured ? normalizeFracturedParams(effect) : null;
   const erodedParams = eroded ? normalizeErodedParams(effect) : null;
-  const scale = sculpture || echo || fractured || eroded ? Math.min(1, 720 / Math.max(previewCanvas.width, previewCanvas.height)) : 1;
-  const width = Math.max(2, Math.floor(previewCanvas.width * scale / 2) * 2);
-  const height = Math.max(2, Math.floor(previewCanvas.height * scale / 2) * 2);
+  const { width, height } = sculpture || echo || fractured || eroded || timeArt
+    ? timeSize(previewCanvas.width, previewCanvas.height) : previewCanvas;
   if (typeof VideoEncoder === 'undefined' || !await canEncodeVideo('avc', { width, height, frameRate: 24 })) throw new Error('This browser cannot encode H.264 MP4 at the working resolution.');
   const exportInput = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   let output = null;
@@ -166,7 +170,11 @@ async function exportVideo(effect, requestId) {
     const target = new BufferTarget();
     output = new Output({ format, target });
     const canvas = new OffscreenCanvas(width, height);
-    if (sculpture) {
+    if (timeArt) {
+      renderer = new TimeRenderer(canvas, width, height);
+      if (effect.brush) renderer.setBrush(effect.brush);
+      if (effect.model) renderer.setModel(effect.model);
+    } else if (sculpture) {
       const options = sculptureSampling(previewCanvas.width, previewCanvas.height, duration);
       const volume = await sampleRange(options, requestId, false);
       renderer = new TimeSculptureRenderer(canvas, width, height, {...volume, data:new Uint8Array(volume.buffer)}, duration);
@@ -207,7 +215,10 @@ async function exportVideo(effect, requestId) {
       try {
         frameContext.clearRect(0, 0, width, height);
         sample.draw(frameContext, 0, 0, width, height);
-        if (sculpture) renderer.render(timestamps[index], effect, frameCanvas);
+        if (timeArt) {
+          renderer.capture(frameCanvas, timestamps[index]);
+          renderer.render(effect);
+        } else if (sculpture) renderer.render(timestamps[index], effect, frameCanvas);
         else if (echo) {
           renderer.render(frameCanvas, history.sourcesAt(timestamps[index], effect), effect);
           history.capture(frameCanvas, timestamps[index], effect);
