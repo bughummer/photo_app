@@ -66,3 +66,19 @@
   .app:has(.time-active){height:100vh}
   .video-layout:has(.time-active){grid-template-rows:minmax(0,1fr)}
 }
+
+#motionSettings{border:0;min-width:0;margin:0;padding:0}
+#sceneControls:has(#motionSettings:not([hidden])) .scene-run{position:sticky;bottom:-26px;background:#191a20;padding:10px 0;margin:0;z-index:1}
+#sceneControls:has(#motionSettings:not([hidden])) #sceneBuild:enabled{background:#d9fa77;color:#151615}
+#motionSettings .cube-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#motionSettings select{padding:8px 5px}
+#motionSettings p{font-size:12px;line-height:1.45;color:#b7bbc9;margin:6px 0 0}
+#motionSettings .cube-actions{align-items:center;margin-top:8px}
+#motionCache{color:#d9fa77;font-size:11px;overflow-wrap:anywhere}
+#motionSettings .motion-check{display:flex;align-items:center;gap:6px}
+#motionSettings input[type=checkbox]{accent-color:#d9fa77;margin:0}
+#motionSettings :disabled{opacity:.5}
+#motionAdvanced{border-block:1px solid #343640;padding:12px 0;margin-top:14px}
+#motionAdvanced summary{font-size:13px;cursor:pointer}
+#motionDefaults{margin-top:12px}
+#sceneView:has(#scenePointSize:disabled) :is(label,input,output){display:none}

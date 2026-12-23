@@ -24,7 +24,9 @@ export function createPointCloudViewer(canvas, sizeInput) {
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
   const scene = new THREE.Scene();
   const pivot = new THREE.Group();
-  scene.add(pivot);
+  const key = new THREE.DirectionalLight(0xffffff, 2);
+  key.position.set(2, 4, 5);
+  scene.add(pivot, key, new THREE.HemisphereLight(0xffffff, 0xc0c5df, 1.6));
   const camera = new THREE.PerspectiveCamera(36);
   const size = new THREE.Vector3();
   let points, mainBox, drag, frame, panX = 0, panY = 0;
@@ -83,11 +85,16 @@ export function createPointCloudViewer(canvas, sizeInput) {
       throw new Error('The point cloud contains invalid coordinates.');
     }
     clear();
-    const material = new THREE.PointsMaterial({
-      vertexColors: geometry.hasAttribute('color'),
-      size: sizeInput.valueAsNumber, sizeAttenuation: false
-    });
-    points = new THREE.Points(geometry, material);
+    const vertexColors = geometry.hasAttribute('color');
+    sizeInput.disabled = Boolean(geometry.index);
+    if (geometry.index) {
+      if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals();
+      const material = new THREE.MeshStandardMaterial({ vertexColors, side: THREE.DoubleSide });
+      points = new THREE.Mesh(geometry, material);
+    } else {
+      const material = new THREE.PointsMaterial({ vertexColors, size: sizeInput.valueAsNumber, sizeAttenuation: false });
+      points = new THREE.Points(geometry, material);
+    }
     pivot.add(points);
     mainBox = framingBox(geometry.getAttribute('position'));
     canvas.classList.add('has-cloud');
@@ -95,7 +102,7 @@ export function createPointCloudViewer(canvas, sizeInput) {
     resize();
   }
   sizeInput.oninput = () => {
-    if (points) points.material.size = sizeInput.valueAsNumber;
+    if (points?.isPoints) points.material.size = sizeInput.valueAsNumber;
     redraw();
   };
   canvas.oncontextmenu = event => event.preventDefault();

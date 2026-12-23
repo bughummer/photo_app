@@ -69,7 +69,47 @@
         </div>
         <div id="fracturedVideoControls" hidden></div><div id="erodedVideoControls" hidden></div>
         <div id="sceneControls" hidden>
-          <div id="motionSettings" hidden><label>Motion preset<select id="motionPreset"><option>fast</option><option selected>balanced</option><option>detail</option></select></label><label>Reconstruction<select id="motionBackend"><option value="auto">Dense · automatic GPU / CPU</option><option value="cpu">Dense · CPU</option><option value="cuda">Dense · CUDA</option><option value="off">Sparse only</option></select></label></div>
+          <fieldset id="motionSettings" aria-label="COLMAP Motion" hidden>
+            <div class="cube-pair">
+              <label>Motion preset<select id="motionPreset"><option value="fast">Fast</option><option value="balanced" selected>Balanced</option><option value="detail">Detail</option></select></label>
+              <label>Mesh<select id="motionMesh"><option value="none">None</option><option value="poisson">Poisson</option><option value="delaunay">Delaunay</option></select></label>
+            </div>
+            <p id="motionSummary"></p>
+            <label>Loop closure · vocabulary tree<select id="motionTree">
+              <option value="off">Off · nearby frames only</option>
+              <option value="32K">32K · 9 MB</option>
+              <option value="256K" selected>256K · 72 MB</option>
+              <option value="1M">1M · 282 MB</option>
+            </select></label>
+            <div class="cube-actions"><button class="button" id="motionDownload">Download all</button><small id="motionCache" role="status">Checking downloads…</small></div>
+            <p id="motionTreeHint"></p>
+            <label class="motion-check"><input type="checkbox" id="motionMask"> Mask moving objects</label>
+            <div class="cube-pair">
+              <label>Features &amp; matches<select id="motionSparse"><option value="auto">Auto</option><option value="cuda">CUDA</option><option value="cpu">CPU</option></select></label>
+              <label>Dense stereo<select id="motionBackend"><option value="auto">Auto</option><option value="cuda">CUDA</option><option value="cpu">CPU</option><option value="off">Sparse only</option></select></label>
+            </div>
+            <label>CUDA devices<select id="motionGpus"><option value="0">GPU 0</option><option value="1">GPU 1</option><option value="0,1">Both GPUs · 0 + 1</option></select></label>
+            <p id="motionDeviceHint">Auto tries CUDA, then reports any switch to CPU.</p>
+            <details id="motionAdvanced"><summary>Advanced settings</summary>
+              <div class="cube-pair">
+                <label>Sampling (fps)<input name="sample-rate" type="number" min="0.1" max="60" step="any" value="9"></label>
+                <label>Movement (%)<input name="displacement" type="number" min="0.5" max="25" step="any"></label>
+              </div>
+              <label class="motion-check"><input type="checkbox" id="motionUniform"> Keep every sampled frame</label>
+              <div class="cube-pair">
+                <label>Long edge (px)<input name="size" type="number" min="320" max="4096"></label>
+                <label>Max features<input name="features" type="number" min="500" max="32768"></label>
+                <label>CPU threads<input name="threads" type="number" min="1" max="128" placeholder="Auto"></label>
+                <label>Random seed<input name="seed" type="number" min="0" max="2147483647" value="42"></label>
+                <label>Focal length (px)<input name="focal-px" type="number" min="1" max="50000" step="any" placeholder="Auto"></label>
+                <label>Loop interval<input name="loop-period" type="number" min="1" max="100" value="8" title="Search every N selected views"></label>
+                <label>CUDA views<input name="stereo-views" type="number" min="2" max="32"></label>
+                <label>CUDA passes<input name="iterations" type="number" min="1" max="12"></label>
+                <label>Poisson depth<input name="poisson-depth" type="number" min="6" max="12" value="9"></label>
+              </div>
+              <button class="button" id="motionDefaults">Reset to preset</button>
+            </details>
+          </fieldset>
           <label>Reconstruction engine<select id="sceneEngine"><option value="colmap">COLMAP</option><option value="browser">Browser preview</option></select></label>
           <div id="colmapSettings">
             <label>COLMAP preset<select id="scenePreset"></select></label>
@@ -78,12 +118,13 @@
           </div>
           <div class="cube-pair"><label>Start (s)<input id="sceneStart" type="number" min="0" step="any" value="0"></label><label>End (s)<input id="sceneEnd" type="number" min="0" step="any" value="2"></label></div>
           <label hidden>Horizontal field of view (°)<input id="sceneFov" type="number" min="20" max="120" value="60"></label>
-          <div class="cube-actions"><button class="button" id="sceneBuild" disabled>Reconstruct walk</button><button class="button" id="sceneStop" disabled>Stop</button></div>
+          <div class="cube-actions scene-run"><button class="button" id="sceneBuild" disabled>Reconstruct walk</button><button class="button" id="sceneStop" disabled>Stop</button></div>
           <label hidden>Reconstructed section<select id="sceneSection" disabled></select></label>
           <div class="cube-actions">
             <button class="button" id="sceneOpen">Open PLY</button>
             <input type="file" id="scenePlyFile" accept=".ply" hidden>
             <button class="button" id="sceneSave" disabled>Save colored PLY</button>
+            <button class="button" id="sceneSaveMesh" hidden>Save mesh PLY</button>
           </div>
           <button class="button" id="sceneDense" title="Requires CUDA" disabled>Build dense cloud (CUDA)</button>
         </div>
@@ -135,8 +176,9 @@
         <p class="video-note">Playback keeps the source audio. MP4 export copies AAC audio when supported. Stage 1 exports up to 60 seconds at a working resolution of 1280 pixels.</p>
       </aside>
       <section class="video-workspace" aria-label="Video preview">
-        <div class="video-preview"><canvas id="timeCanvas" aria-label="Temporal effect preview" tabindex="0" hidden></canvas><canvas id="videoCanvas" aria-label="Effect preview"></canvas><canvas id="fracturedVideoCanvas" aria-label="Turbulent Glass preview" hidden></canvas><canvas id="erodedVideoCanvas" aria-label="Eroded Identity preview" hidden></canvas><canvas id="sceneCanvas" width="800" height="520" tabindex="0" aria-label="Scene point cloud. Drag or use arrow keys to rotate, scroll to zoom, Home to reset." hidden></canvas><canvas id="sculptureCanvas" aria-label="Time Sculpture preview" hidden></canvas><canvas id="fanCanvas" aria-label="Afterimage Fan preview" hidden></canvas><canvas id="echoCanvas" aria-label="Temporal Echoes preview" hidden></canvas><canvas id="slitCanvas" aria-label="Slit Scan preview" hidden></canvas><div id="cubeViewport" aria-label="Interactive spacetime volume" hidden></div><div id="videoEmpty">Open a video to preview its frames.</div></div>
+        <div class="video-preview"><canvas id="timeCanvas" aria-label="Temporal effect preview" tabindex="0" hidden></canvas><canvas id="videoCanvas" aria-label="Effect preview"></canvas><canvas id="fracturedVideoCanvas" aria-label="Turbulent Glass preview" hidden></canvas><canvas id="erodedVideoCanvas" aria-label="Eroded Identity preview" hidden></canvas><canvas id="sceneCanvas" width="800" height="520" tabindex="0" aria-label="Scene point cloud or mesh. Drag or use arrow keys to rotate, scroll to zoom, Home to reset." hidden></canvas><canvas id="sculptureCanvas" aria-label="Time Sculpture preview" hidden></canvas><canvas id="fanCanvas" aria-label="Afterimage Fan preview" hidden></canvas><canvas id="echoCanvas" aria-label="Temporal Echoes preview" hidden></canvas><canvas id="slitCanvas" aria-label="Slit Scan preview" hidden></canvas><div id="cubeViewport" aria-label="Interactive spacetime volume" hidden></div><div id="videoEmpty">Open a video to preview its frames.</div></div>
         <div id="sceneView" hidden>
+          <button class="button" id="sceneToggle" hidden>Show points</button>
           <button class="button" id="sceneFit">Fit scene</button>
           <button class="button" id="sceneFitAll">Fit all points</button>
           <label for="scenePointSize">Point size</label>

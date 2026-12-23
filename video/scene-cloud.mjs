@@ -1,4 +1,5 @@
-import { runColmapJob } from './colmap-client.mjs';
+import { mountMotionSettings } from './motion-settings.mjs';
+import { runColmapJob, getOutput } from './colmap-client.mjs';
 import * as THREE from '../node_modules/three/build/three.module.js';
 import { createPointCloudViewer } from './point-cloud-viewer.mjs';
 import { colmapPresets, defaultColmapPreset } from './colmap-presets.mjs';
@@ -38,7 +39,9 @@ export function mountSceneCloud(getMedia,status,download) {
   const canvas = $('sceneCanvas'), pointSize = $('scenePointSize');
   let controller, viewer;
   const sections=new Map(), selector=$('sceneSection');
-  let colmapId, plyOutput;
+  let colmapId, plyOutput, meshOutput, showingMesh;
+  const motionSettings = mountMotionSettings(status);
+  const toggle = $('sceneToggle'), saveMesh = $('sceneSaveMesh');
   const preset = $('scenePreset');
   for (const [key, settings] of Object.entries(colmapPresets)) {
     preset.add(new Option(settings.label, key));
@@ -54,6 +57,7 @@ export function mountSceneCloud(getMedia,status,download) {
   function configure() {
     const motion = $('videoEffect').value === 'colmap-motion';
     $('motionSettings').hidden = !motion;
+    if (motion) motionSettings.refresh();
     $('sceneEngine').parentElement.hidden = motion;
     const colmap = $('sceneEngine').value === 'colmap';
     $('colmapSettings').hidden = $('sceneDense').hidden = motion || !colmap;
@@ -80,9 +84,12 @@ export function mountSceneCloud(getMedia,status,download) {
   function reset() {
     controller?.abort();
     controller = null;
+    $('motionSettings').disabled = false;
     viewer?.clear();
     clearReconstruction();
-    plyOutput = null;
+    plyOutput = meshOutput = null;
+    toggle.hidden = saveMesh.hidden = true;
+    $('sceneSave').textContent = 'Save colored PLY';
     $('sceneView').hidden = true;
     $('sceneOpen').disabled = false;
     $('sceneStop').disabled=true;
@@ -118,6 +125,19 @@ export function mountSceneCloud(getMedia,status,download) {
       {type:'application/octet-stream'}),'street-section-'+selector.value+'.ply');
   };
   $('sceneStop').onclick=()=>controller?.abort();
+  saveMesh.onclick = () => download(meshOutput.blob, meshOutput.filename);
+  toggle.onclick = async () => {
+    if (controller || !meshOutput) return;
+    const run = controller = new AbortController();
+    const output = showingMesh ? plyOutput : meshOutput;
+    try {
+      await displayPLY(output.blob, run, output.message, 'toggle');
+    } catch (error) {
+      if (controller === run) status(error.message, true);
+    } finally {
+      if (controller === run) controller = null;
+    }
+  };
   async function displayPLY(blob, run, message, mode) {
     const { PLYLoader } = await import('../node_modules/three/examples/jsm/loaders/PLYLoader.js');
     const data = await blob.arrayBuffer();
@@ -127,13 +147,28 @@ export function mountSceneCloud(getMedia,status,download) {
     const geometry = new PLYLoader().parse(data);
     const count = geometry.getAttribute('position')?.count;
     if (!count) { geometry.dispose(); throw new Error('The PLY file contains no points.'); }
-    geometry.setIndex(null);
-    geometry.deleteAttribute('normal');
+    const faces = (geometry.index?.count || 0) / 3;
+    if (mode === 'mesh' && !faces) {
+      geometry.dispose();
+      throw new Error('No mesh faces in this PLY.');
+    }
     // Browser preview already exports Y up. COLMAP uses the opposite Y and Z axes.
     if (!header.includes('Y up; camera faces -Z')) geometry.scale(1, -1, -1);
     showCloud(geometry);
-    plyOutput = { blob, filename: blob.name || 'colmap-' + mode + '.ply' };
-    status(`${message} ${count.toLocaleString()} points.`);
+    showingMesh = faces > 0;
+    if (mode !== 'toggle') {
+      const output = { blob, message, filename: blob.name || 'colmap-' + mode + '.ply' };
+      if (mode === 'mesh') meshOutput = output;
+      else {
+        plyOutput = output;
+        meshOutput = null;
+        $('sceneSave').textContent = faces ? 'Save mesh PLY' : 'Save colored PLY';
+      }
+    }
+    toggle.hidden = saveMesh.hidden = !meshOutput;
+    toggle.textContent = faces ? 'Show points' : 'Show mesh';
+    const info = faces ? faces.toLocaleString() + ' triangles' : count.toLocaleString() + ' points';
+    status(message + ' · ' + info + '.');
   }
   $('sceneOpen').onclick = () => $('scenePlyFile').click();
   $('scenePlyFile').onchange = async event => {
@@ -162,12 +197,17 @@ export function mountSceneCloud(getMedia,status,download) {
     $('sceneOpen').disabled=true;
     $('sceneStop').disabled=false;
     $('sceneDense').disabled=true;
+    $('motionSettings').disabled = mode === 'motion';
     status(mode==='motion' ? 'Starting COLMAP Motion…' : mode==='sparse' ? 'Sending video to the local COLMAP process…' : 'Starting dense reconstruction…');
     try {
-      const {id, message, result} = await runColmapJob(mode, params, file, run.signal, status);
+      const {id, message, result, mesh} = await runColmapJob(mode, params, file, run.signal, status);
       await displayPLY(await result.blob(), run, message, mode);
       if (controller !== run || run.signal.aborted) return;
       colmapId = mode === 'motion' ? null : id;
+      if (mesh) {
+        const surface = await getOutput('mesh', id, run.signal);
+        await displayPLY(await surface.blob(), run, message, 'mesh');
+      }
       if (mode === 'sparse') {
         $('sceneDense').textContent = `Build dense cloud · ${colmapPresets[params.preset].label}`;
       }
@@ -175,6 +215,10 @@ export function mountSceneCloud(getMedia,status,download) {
       if(controller===run)status(run.signal.aborted ? 'COLMAP reconstruction stopped.' : error.message,!run.signal.aborted);
     } finally {
       if(controller===run){
+        if (mode === 'motion') {
+          $('motionSettings').disabled = false;
+          motionSettings.refresh();
+        }
         controller=null;
         $('sceneOpen').disabled=false;
         $('sceneStop').disabled=true;
@@ -191,8 +235,11 @@ export function mountSceneCloud(getMedia,status,download) {
       status('Choose an interval inside the clip.',true);return;
     }
     if ($('videoEffect').value === 'colmap-motion') {
+      let options;
+      try { options = motionSettings.options(); }
+      catch (error) { status(error.message, true); return; }
       reset();
-      await runColmap('motion', {start,end,preset:$('motionPreset').value,backend:$('motionBackend').value},media.file);
+      await runColmap('motion', {start, end, ...options},media.file);
       return;
     }
     if($('sceneEngine').value==='colmap'){

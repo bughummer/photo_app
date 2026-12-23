@@ -9,10 +9,12 @@ const { windowsPythons, installWindowsPython } = require('./motion-runtime.cjs')
 
 const win = process.platform === 'win32';
 const root = join(process.env.LOCALAPPDATA || join(homedir(), '.local', 'share'), 'Photo Flow Studio');
+// Reuse the existing private Python environment. The ready marker tracks dependencies.
 const envDir = join(root, 'motion-0.1');
 const python = join(envDir, win ? 'Scripts/python.exe' : 'bin/python');
-const ready = join(envDir, 'ready');
-const wheel = join(__dirname, '..', 'vendor', 'colmap-motion', 'colmap_motion-0.1.0-py3-none-any.whl');
+const ready = join(envDir, 'ready-0.2');
+const library = join(__dirname, '..', 'vendor', 'colmap-motion');
+const entry = join(library, 'run.py');
 
 async function execute(program, args, log, signal) {
   signal?.throwIfAborted();
@@ -60,7 +62,7 @@ async function probe(program, args, signal) {
   }
 }
 
-// Match the bundled wheel's Requires-Python range and native binary dependencies.
+// Match the bundled library's Requires-Python range and native binary dependencies.
 const checkPython = [
   'import sys, sysconfig',
   'if not (sys.implementation.name == "cpython" and (3, 11) <= sys.version_info < (3, 14)',
@@ -106,17 +108,16 @@ async function prepareMotion(log, signal) {
   }
   log('Installing COLMAP Motion and its dependencies…');
   await execute(python, [...moduleArgs, 'pip', '--require-virtualenv', 'install', '--disable-pip-version-check',
-    '--only-binary=:all:', '--force-reinstall', wheel], log, signal);
-  await execute(python, [...moduleArgs, 'colmap_motion', '--help'], null, signal);
-  await fs.writeFile(ready, '0.1');
+    '--only-binary=:all:', '-r', join(library, 'requirements.txt')], log, signal);
+  await execute(python, ['-I', '-B', entry, '--help'], null, signal);
+  await fs.writeFile(ready, '0.2');
 }
 
 async function runMotion(args, log, signal) {
   const override = process.env.COLMAP_MOTION_PYTHON;
   if (!override) await prepareMotion(log, signal);
-  const flags = override ? [] : ['-I'];
   try {
-    await execute(override || python, [...flags, '-X', 'utf8', '-u', '-m', 'colmap_motion', ...args], log, signal);
+    await execute(override || python, ['-I', '-B', '-X', 'utf8', '-u', entry, ...args], log, signal);
   } catch (error) {
     if (override && error.code === 'ENOENT') {
       throw new Error(`Cannot start ${override}. Correct COLMAP_MOTION_PYTHON or unset it for automatic setup.`);
@@ -125,4 +126,37 @@ async function runMotion(args, log, signal) {
   }
 }
 
-module.exports = { runMotion };
+function motionOptions(params) {
+  const choice = (name, values) => {
+    const value = params.get(name) ?? values[0];
+    if (!values.includes(value)) throw new Error('Invalid Motion setting for ' + name + '.');
+    return value;
+  };
+  const tree = choice('tree', ['off', ...Object.keys(require('./colmap-trees.cjs').trees)]);
+  const backend = choice('backend', ['auto', 'cpu', 'cuda', 'off']);
+  const sparse = choice('sparse', ['auto', 'cpu', 'cuda']);
+  const mesh = choice('mesh', ['none', 'poisson', 'delaunay']);
+  if (mesh === 'poisson' && backend === 'off') throw new Error('Poisson requires dense reconstruction.');
+  const args = ['--dense', backend, '--sparse', sparse, '--mesh', mesh,
+    '--gpus', choice('gpus', ['0', '1', '0,1'])];
+  for (const flag of ['mask', 'uniform']) {
+    if (choice(flag, ['0','1']) === '1') args.push('--' + flag);
+  }
+  const ranges = {
+    'sample-rate': [0.1, 60, true], 'focal-px': [1, 50000, true], threads: [1, 128],
+    size: [320, 4096], features: [500, 32768], displacement: [0.005, 0.25, true],
+    'stereo-views': [2, 32], iterations: [1, 12], 'loop-period': [1, 100],
+    seed: [0, 2147483647], 'poisson-depth': [6, 12]
+  };
+  for (const [key, [min, max, decimal]] of Object.entries(ranges)) {
+    if (!params.has(key)) continue;
+    const value = Number(params.get(key));
+    if (!params.get(key).trim() || !(value >= min && value <= max) || (!decimal && !Number.isInteger(value))) {
+      throw new Error('Invalid Motion setting for ' + key + '.');
+    }
+    args.push('--' + key, String(value));
+  }
+  return { tree, args, needsNative: sparse === 'cuda' || backend === 'cuda' };
+}
+
+module.exports = { runMotion, motionOptions };

@@ -7,6 +7,8 @@ const { tmpdir } = require('node:os');
 const { dirname, join } = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { resolveColmap } = require('./scripts/install-colmap.cjs');
+const { trees, installedTrees, ensureTree } = require('./scripts/colmap-trees.cjs');
+const { runMotion, motionOptions } = require('./scripts/colmap-motion.cjs');
 const { timedLandmarks } = require('./colmap-time.cjs');
 
 const ffmpeg = process.env.FFMPEG_BIN || 'ffmpeg';
@@ -78,6 +80,13 @@ async function handleColmap(req, res, url) {
   }
   const { colmapPresets, defaultColmapPreset } = await import('./video/colmap-presets.mjs');
   const action = url.pathname.split('/').at(-1);
+  if (req.method === 'GET' && action === 'trees') {
+    try {
+      const installed = await installedTrees();
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(installed));
+    } catch (error) { res.writeHead(500).end(error.message); }
+    return;
+  }
   const ownsModel = workspace && workspace.id === url.searchParams.get('id');
   if (req.method === 'GET' && ownsModel && action === 'time' && workspace.model) {
     try {
@@ -86,21 +95,24 @@ async function handleColmap(req, res, url) {
     } catch (error) { res.writeHead(500).end(error.message); }
     return;
   }
-  if (req.method === 'GET' && ownsModel && ['sparse', 'dense', 'motion'].includes(action) && workspace[action]) {
+  if (req.method === 'GET' && ownsModel && ['sparse', 'dense', 'motion', 'mesh'].includes(action) && workspace[action]) {
     res.setHeader('Content-Type', 'application/octet-stream');
     await pipeline(createReadStream(workspace[action]), res).catch(() => {});
     return;
   }
-  if (req.method !== 'POST' || !['sparse', 'dense', 'motion'].includes(action)) { res.writeHead(404).end(); return; }
+  if (req.method !== 'POST' || !['sparse', 'dense', 'motion', 'trees'].includes(action)) { res.writeHead(404).end(); return; }
   if (busy) { res.writeHead(409).end('A COLMAP job is already running.'); return; }
   const start = Number(url.searchParams.get('start')), end = Number(url.searchParams.get('end'));
   const presetName = url.searchParams.get('preset') ?? defaultColmapPreset;
   if (action === 'motion' ? !['fast','balanced','detail'].includes(presetName) : !Object.hasOwn(colmapPresets, presetName)) { res.writeHead(400).end('Unknown COLMAP preset.'); return; }
   const preset = colmapPresets[presetName] || colmapPresets.balanced;
-  const backend = url.searchParams.get('backend') || 'auto';
-  if (action === 'motion' && !['auto','cpu','cuda','off'].includes(backend)) { res.writeHead(400).end('Unknown stereo backend.'); return; }
+  let motion;
+  if (action === 'motion') {
+    try { motion = motionOptions(url.searchParams); }
+    catch (error) { res.writeHead(400).end(error.message); return; }
+  }
   const fps = Number(url.searchParams.get('fps') ?? preset.fps);
-  if (action !== 'dense' && !(Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && fps >= 1 && fps <= 6)) {
+  if (action !== 'trees' && action !== 'dense' && !(Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && fps >= 1 && fps <= 6)) {
     res.writeHead(400).end('Invalid interval or frame rate.'); return;
   }
   busy = true;
@@ -114,6 +126,11 @@ async function handleColmap(req, res, url) {
   const command = (name, ...args) => run(workspace.colmap, [name, ...args], signal);
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
   try {
+    if (action === 'trees') {
+      for (const key of Object.keys(trees)) await ensureTree(key, step, signal);
+      step('All three vocabulary trees are ready.', { done:true });
+      return;
+    }
     if (action !== 'dense') {
       await cleanup();
       const path = await fs.mkdtemp(join(tmpdir(), 'photo-flow-colmap-'));
@@ -129,11 +146,33 @@ async function handleColmap(req, res, url) {
       await pipeline(req, limit, createWriteStream(video), { signal });
       if (action === 'motion') {
         const output = join(path, 'motion');
-        await require('./scripts/colmap-motion.cjs').runMotion([video, output, '--start', String(start), '--end', String(end), '--preset', presetName, '--dense', backend], step, signal);
+        if (motion.tree !== 'off') {
+          const treePath = await ensureTree(motion.tree, step, signal);
+          motion.args.push('--vocab-tree', treePath);
+          step('Using ' + motion.tree + ' vocabulary tree for loop closure.');
+        }
+        if (motion.needsNative && process.platform === 'win32') {
+          motion.args.push('--colmap', await resolveColmap(step, signal));
+        }
+        await runMotion([video, output, '--start', String(start), '--end', String(end),
+          '--preset', presetName, ...motion.args], step, signal);
         const report = JSON.parse(await fs.readFile(join(output,'report.json'),'utf8'));
-        workspace.motion = join(output, backend === 'off' ? 'sparse.ply' : 'dense.ply');
+        workspace.motion = join(output, report.dense_backend === 'off' ? 'sparse.ply' : 'dense.ply');
         await fs.access(workspace.motion);
-        step(`COLMAP Motion · ${report.registered}/${report.selected} views · ${report.dense_backend === 'off' ? 'sparse' : report.dense_backend.toUpperCase()}${report.warnings?.length ? ' · ' + report.warnings.join(' ') : ''}`, {id:workspace.id});
+        if (report.mesh_faces > 0) {
+          workspace.mesh = join(output, 'mesh.ply');
+          await fs.access(workspace.mesh);
+        }
+        const details = ['COLMAP Motion', report.registered + '/' + report.selected + ' views',
+          report.sparse_backend.toUpperCase() + ' matching',
+          report.dense_backend === 'off' ? 'sparse' : report.dense_backend.toUpperCase() + ' stereo'];
+        if ([report.sparse_backend,report.dense_backend].includes('cuda')) details.push('GPU ' + report.gpus);
+        if (motion.tree !== 'off') {
+          details.push(motion.tree + ' loop search' + (report.loop_pairs != null ? ' (+' + report.loop_pairs + ' pairs)' : ''));
+        }
+        if (report.masked_frames != null) details.push(report.masked_frames + ' views masked');
+        if (report.warnings?.length) details.push(...report.warnings);
+        step(details.join(' · '), { id:workspace.id, mesh: Boolean(workspace.mesh) });
         return;
       }
       await Promise.all([fs.mkdir(images), fs.mkdir(models)]);
@@ -215,7 +254,7 @@ async function handleColmap(req, res, url) {
       step(`Dense point cloud ready. ${workspace.registration}`, { id:workspace.id });
     }
   } catch (error) {
-    if (action !== 'dense') await cleanup().catch(() => {});
+    if (action !== 'dense' && action !== 'trees') await cleanup().catch(() => {});
     if (!signal.aborted) step(error.message, { error:true });
   } finally {
     busy = false;
