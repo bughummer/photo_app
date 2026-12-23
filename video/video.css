@@ -58,6 +58,7 @@
 #timeModelStatus{overflow-wrap:anywhere}
 #timeHint{color:#c5c7d0}
 #timeSize{font-variant-numeric:tabular-nums;margin:18px 0 0}
+.video-status.error{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22vh;overflow:auto;flex-shrink:0}
 #timeControls .cube-check{font-size:12px}
 #timeControls .cube-check input{accent-color:#d9fa77}
 .video-panel:has(#timeControls:not([hidden])) .video-note{margin-top:14px}
