@@ -82,3 +82,23 @@
 #motionAdvanced summary{font-size:13px;cursor:pointer}
 #motionDefaults{margin-top:12px}
 #sceneView:has(#scenePointSize:disabled) :is(label,input,output){display:none}
+
+/* Local reconstruction progress stays visible even with the sidebar scrolled. */
+#sceneProgress{position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(450px,calc(100% - 32px));padding:22px 24px;border-radius:15px;border:1px solid #393c46;background:#191b23;box-shadow:0 16px 60px #0005;color:#b9bcca;font-size:12px;font-variant-numeric:tabular-nums}
+.scene-progress-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#sceneJob{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#d9fa77}
+.scene-phase{margin:20px 0 12px;font-size:19px;font-weight:600;color:#f3f4f7}
+#scenePercent{font-size:15px;color:#d9fa77}
+#sceneMeter{height:6px;overflow:hidden;background:#393d48;border-radius:6px}
+#sceneMeter>div{height:100%;width:var(--percent);background:#d9fa77;border-radius:inherit}
+#sceneMeter:not([aria-valuenow])>div{width:40%;background:linear-gradient(90deg,transparent,#d9fa77,transparent);animation:scene-sweep 1.8s ease-in-out infinite alternate}
+#sceneProgress.waiting #sceneMeter>div{animation-play-state:paused}
+@keyframes scene-sweep{from{transform:translateX(-35%)}to{transform:translateX(185%)}}
+#sceneDetail{margin:11px 0 20px;line-height:1.5;min-height:1.5em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.scene-timing{padding-top:14px;border-top:1px solid #343741;flex-wrap:wrap}
+#sceneActivity{display:flex;align-items:center;gap:7px;color:#e6e9ef}
+#sceneActivity::before{content:"";width:7px;height:7px;border-radius:50%;background:#d9fa77}
+#sceneProgress.waiting #sceneActivity::before{background:#f8c36f}
+#sceneLastUpdate{margin-right:auto;color:#a3a7b4}
+#sceneElapsed{margin-left:4px;color:#fff}
+@media(prefers-reduced-motion:reduce){#sceneMeter:not([aria-valuenow])>div{animation:none;margin:auto}}

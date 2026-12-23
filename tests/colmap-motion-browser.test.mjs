@@ -38,6 +38,7 @@ test('Motion downloads trees, sends overrides and keeps cloud and triangle expor
     settings = url.searchParams;
     return route.fulfill({body:'{"id":"run","mesh":true,"message":"Test scene"}\n'});
   });
+  await page.clock.install();
   await page.goto('http://127.0.0.1:' + server.address().port + '/video.html');
   await page.selectOption('#videoEffect','colmap-motion');
   await page.click('#motionDownload');
@@ -53,8 +54,51 @@ test('Motion downloads trees, sends overrides and keeps cloud and triangle expor
   await page.click('#motionAdvanced summary');
   await page.fill('[name=features]','9000');
   await page.fill('[name=displacement]','3');
+  // Hold a response open so progress, idle heartbeats and cancellation can be
+  // checked before the ordinary successful reconstruction below.
+  await page.evaluate(() => {
+    const fetch = window.fetch;
+    window.fetch = (url, options) => {
+      if (!String(url).includes('/api/colmap/motion?') || options.method !== 'POST') return fetch(url, options);
+      const body = new ReadableStream({
+        start(controller) {
+          window.sendProgress = event => controller.enqueue(new TextEncoder().encode(JSON.stringify(event) + '\n'));
+          options.signal.addEventListener('abort', () => controller.error(options.signal.reason), { once:true });
+          window.sendProgress({stage:'cpu_stereo', current:3, total:12, message:'3/12 views'});
+        }
+      });
+      return Promise.resolve(new Response(body));
+    };
+    window.restoreFetch = () => { window.fetch = fetch; };
+  });
+  await page.click('#sceneBuild');
+  await page.waitForSelector('#sceneMeter[aria-valuenow="25"]');
+  assert.equal(await page.innerText('#sceneStep'), 'Step 6 of 8');
+  assert.ok(await page.isDisabled('#sceneBuild'));
+  await page.clock.fastForward(14000);
+  assert.equal(await page.innerText('#sceneActivity'), 'Waiting for a response');
+  await page.evaluate(() => window.sendProgress({heartbeat:true}));
+  await page.waitForFunction(() => document.getElementById('sceneActivity').textContent === 'Connected');
+  assert.notEqual(await page.innerText('#sceneElapsed'), '00:00');
+  assert.match(await page.innerText('#sceneLastUpdate'), /Last output/);
+  assert.equal(await page.innerText('#sceneDetail'), '3/12 views');
+  await page.evaluate(() => window.sendProgress({stage:'poisson_meshing', message:'Building mesh'}));
+  await page.waitForSelector('#sceneMeter:not([aria-valuenow])');
+  assert.equal(await page.innerText('#sceneStep'), 'Step 7 of 8');
+  await page.click('#sceneStop');
+  await page.waitForSelector('#sceneProgress', {state:'hidden'});
+  assert.ok(await page.isEnabled('#sceneBuild'));
+  assert.match(await page.innerText('#videoStatus'), /stopped/i);
+
+  await page.click('#sceneBuild');
+  await page.waitForSelector('#sceneMeter[aria-valuenow="25"]');
+  await page.evaluate(() => window.sendProgress({error:true, message:'Test job failed'}));
+  await page.waitForSelector('#sceneProgress', {state:'hidden'});
+  assert.equal(await page.innerText('#videoStatus'), 'Test job failed');
+  await page.evaluate(() => window.restoreFetch());
   await page.click('#sceneBuild');
   await page.waitForSelector('#sceneToggle');
+  assert.ok(await page.isHidden('#sceneProgress'));
   for (const [key, value] of Object.entries({tree:'1M', gpus:'0,1', mask:'1', features:'9000',
     backend:'cuda', mesh:'poisson', displacement:'0.03'})) assert.equal(settings.get(key), value);
   assert.ok(await page.isDisabled('#scenePointSize'));

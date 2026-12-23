@@ -176,7 +176,18 @@
         <p class="video-note">Playback keeps the source audio. MP4 export copies AAC audio when supported. Stage 1 exports up to 60 seconds at a working resolution of 1280 pixels.</p>
       </aside>
       <section class="video-workspace" aria-label="Video preview">
-        <div class="video-preview"><canvas id="timeCanvas" aria-label="Temporal effect preview" tabindex="0" hidden></canvas><canvas id="videoCanvas" aria-label="Effect preview"></canvas><canvas id="fracturedVideoCanvas" aria-label="Turbulent Glass preview" hidden></canvas><canvas id="erodedVideoCanvas" aria-label="Eroded Identity preview" hidden></canvas><canvas id="sceneCanvas" width="800" height="520" tabindex="0" aria-label="Scene point cloud or mesh. Drag or use arrow keys to rotate, scroll to zoom, Home to reset." hidden></canvas><canvas id="sculptureCanvas" aria-label="Time Sculpture preview" hidden></canvas><canvas id="fanCanvas" aria-label="Afterimage Fan preview" hidden></canvas><canvas id="echoCanvas" aria-label="Temporal Echoes preview" hidden></canvas><canvas id="slitCanvas" aria-label="Slit Scan preview" hidden></canvas><div id="cubeViewport" aria-label="Interactive spacetime volume" hidden></div><div id="videoEmpty">Open a video to preview its frames.</div></div>
+        <div class="video-preview"><canvas id="timeCanvas" aria-label="Temporal effect preview" tabindex="0" hidden></canvas><canvas id="videoCanvas" aria-label="Effect preview"></canvas><canvas id="fracturedVideoCanvas" aria-label="Turbulent Glass preview" hidden></canvas><canvas id="erodedVideoCanvas" aria-label="Eroded Identity preview" hidden></canvas><canvas id="sceneCanvas" width="800" height="520" tabindex="0" aria-label="Scene point cloud or mesh. Drag or use arrow keys to rotate, scroll to zoom, Home to reset." hidden></canvas><canvas id="sculptureCanvas" aria-label="Time Sculpture preview" hidden></canvas><canvas id="fanCanvas" aria-label="Afterimage Fan preview" hidden></canvas><canvas id="echoCanvas" aria-label="Temporal Echoes preview" hidden></canvas><canvas id="slitCanvas" aria-label="Slit Scan preview" hidden></canvas><div id="cubeViewport" aria-label="Interactive spacetime volume" hidden></div><div id="videoEmpty">Open a video to preview its frames.</div>
+          <section id="sceneProgress" aria-labelledby="sceneJob" hidden>
+            <div class="scene-progress-row"><strong id="sceneJob">COLMAP Motion</strong><span id="sceneStep"></span></div>
+            <div class="scene-progress-row scene-phase"><span id="sceneStage" role="status"></span><span id="scenePercent"></span></div>
+            <div id="sceneMeter" role="progressbar" aria-labelledby="sceneStage"><div></div></div>
+            <div id="sceneDetail"></div>
+            <div class="scene-progress-row scene-timing">
+              <span id="sceneActivity"></span><span id="sceneLastUpdate"></span>
+              <span>Elapsed <strong id="sceneElapsed"></strong></span>
+            </div>
+          </section>
+        </div>
         <div id="sceneView" hidden>
           <button class="button" id="sceneToggle" hidden>Show points</button>
           <button class="button" id="sceneFit">Fit scene</button>

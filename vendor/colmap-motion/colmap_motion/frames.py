@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from .progress import progress
+
 
 @dataclass
 class Frame:
@@ -94,6 +96,10 @@ def sample(video, folder, preset, report, log, start, end, sample_rate, uniform)
         next_frame = i = first
         interval = max(1.0, fps / sample_rate)
         shape = None
+        last = first
+        stop = round(end * fps) if end is not None else cap.get(cv2.CAP_PROP_FRAME_COUNT)
+        if not math.isfinite(stop):
+            stop = first
         while (end is None or i / fps < end) and cap.grab():
             idx, i = i, i + 1
             if idx < round(next_frame):
@@ -103,6 +109,14 @@ def sample(video, folder, preset, report, log, start, end, sample_rate, uniform)
             if not ok:
                 raise ValueError(f"Could not decode frame {idx}")
             report["candidates"] += 1
+            if i - last >= fps or report["candidates"] == 1:
+                last = i
+                progress(
+                    log,
+                    f"Scanned {(i - first) / fps:.1f} s · {report['selected']} views kept",
+                    current=i - first,
+                    total=stop - first,
+                )
             if shape is None:
                 shape = image.shape
             if shape != image.shape:
@@ -132,8 +146,6 @@ def sample(video, folder, preset, report, log, start, end, sample_rate, uniform)
                     [name, frame.index, round(frame.seconds, 6), round(frame.sharpness, 3)]
                 )
                 report["selected"] = i
-                if i % 50 == 0:
-                    log(f"Selected {i} views at {frame.seconds:.1f}s")
     finally:
         cap.release()
     if report["selected"] < 3:

@@ -5,6 +5,7 @@ import numpy as np
 import pycolmap as pc
 
 from .frames import resize
+from .progress import progress
 from .sparse import load_image
 
 
@@ -64,8 +65,13 @@ def build(folder, report, log):
             if not ok:
                 raise ValueError("Failed to encode a motion mask.")
             data.tofile(dest / (paths[i - 1].name + ".png"))
-            if i % 20 == 0:
-                log(f"Checked motion in {i}/{len(paths)} frames")
+            if i == 1 or i % 5 == 0 or i == len(paths):
+                progress(
+                    log,
+                    f"Checked motion in {i}/{len(paths)} views · {count} masked",
+                    current=i,
+                    total=len(paths),
+                )
         previous, current = current, following
     report["masked_frames"] = count
     log(f"Masked moving regions in {count}/{len(paths)} views")

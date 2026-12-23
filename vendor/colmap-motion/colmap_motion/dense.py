@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from .cloud import Cloud
+from .progress import progress
 from .sparse import load_image
 
 
@@ -159,6 +160,13 @@ def densify(rec, images_path, out, report, log, stride=3):
     references = []
     with Cloud(out / "dense.ply") as cloud:
         for i, image in enumerate(images):
+            if i % 2 == 0:
+                progress(
+                    log,
+                    f"Stereo {i}/{len(images)} views · {cloud.count:,} points",
+                    current=i,
+                    total=len(images),
+                )
             neighbors = choose_neighbors(i, images, observations)
             if not neighbors:
                 continue
@@ -225,8 +233,12 @@ def densify(rec, images_path, out, report, log, stride=3):
             cloud.append(world, color)
             references.append((image.image_id, len(world)))
             report["dense_references"] += 1
-            if (i + 1) % 10 == 0:
-                log(f"Stereo {i + 1}/{len(images)}, {cloud.count:,} points")
+        progress(
+            log,
+            f"Stereo {len(images)}/{len(images)} views · {cloud.count:,} points",
+            current=len(images),
+            total=len(images),
+        )
     report["dense_points"] = cloud.count
     if report.get("mesh") in ("poisson", "delaunay"):
         report["reference_counts"] = references

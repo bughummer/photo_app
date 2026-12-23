@@ -123,6 +123,11 @@ async function handleColmap(req, res, url) {
   const step = (message, result = {}) => {
     if (!res.destroyed) res.write(JSON.stringify({ message, ...result }) + '\n');
   };
+  // The server can confirm a live job even while a native stage is silent.
+  // Keep these events distinct from actual reconstruction progress.
+  const heartbeat = action === 'trees' ? null : setInterval(() => {
+    if (req.complete && !signal.aborted) step('', { heartbeat:true });
+  }, 3000);
   const command = (name, ...args) => run(workspace.colmap, [name, ...args], signal);
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
   try {
@@ -145,6 +150,7 @@ async function handleColmap(req, res, url) {
       } });
       await pipeline(req, limit, createWriteStream(video), { signal });
       if (action === 'motion') {
+        step('Preparing COLMAP Motion…', { stage:'setup' });
         const output = join(path, 'motion');
         if (motion.tree !== 'off') {
           const treePath = await ensureTree(motion.tree, step, signal);
@@ -180,7 +186,7 @@ async function handleColmap(req, res, url) {
       workspace.colmap = await resolveColmap(step, signal);
       const extraction = await command('feature_extractor', '-h');
       const matching = await command('sequential_matcher', '-h');
-      step(`Extracting frames at ${fps} fps (${preset.label})…`);
+      step(`Extracting frames at ${fps} fps (${preset.label})…`, { stage:'frames' });
       const scale = `scale='min(iw,${preset.size})':'min(ih,${preset.size})':force_original_aspect_ratio=decrease`;
       const autoDecode = process.env.COLMAP_GPU !== '0';
       const extract = auto => run(ffmpeg, [
@@ -209,12 +215,12 @@ async function handleColmap(req, res, url) {
         // A failed GPU pass may leave partially written features or matches.
         const database = join(path, gpu ? 'gpu.db' : 'cpu.db');
         const device = gpu ? 'GPU' : 'CPU';
-        step(`Extracting features from ${frames} frames on the ${device}…`);
+        step(`Extracting features from ${frames} frames on the ${device}…`, { stage:'feature_extractor' });
         await command('feature_extractor', '--database_path', database, '--image_path', images,
           '--ImageReader.single_camera', '1', extractionFlag, gpu ? '1' : '0',
           '--SiftExtraction.max_num_features', String(preset.features),
           '--SiftExtraction.first_octave', presetName === 'fast' ? '0' : '-1');
-        step(`Matching neighboring frames on the ${device}…`);
+        step(`Matching neighboring frames on the ${device}…`, { stage:'sequential_matcher' });
         await command('sequential_matcher', '--database_path', database, matchingFlag, gpu ? '1' : '0');
         return { database, device };
       }
@@ -226,7 +232,7 @@ async function handleColmap(req, res, url) {
         step('GPU processing failed. Retrying on the CPU…');
         matched = await matchFrames(false);
       }
-      step('Estimating cameras and refining geometry…');
+      step('Estimating cameras and refining geometry…', { stage:'mapper' });
       await command('mapper', '--database_path', matched.database, '--image_path', images, '--output_path', models);
       const {model, count} = await largestModel(models);
       const output = join(path, 'sparse.ply');
@@ -241,13 +247,13 @@ async function handleColmap(req, res, url) {
       const dense = join(workspace.path, 'dense');
       await fs.rm(dense, { recursive: true, force: true });
       workspace.dense = null;
-      step('Preparing the sparse model for dense reconstruction…');
+      step('Preparing the sparse model for dense reconstruction…', { stage:'image_undistorter' });
       await command('image_undistorter', '--image_path', workspace.images, '--input_path', workspace.model,
         '--output_path', dense, '--max_image_size', String(size));
-      step('Estimating dense depth maps on CUDA…');
+      step('Estimating dense depth maps on CUDA…', { stage:'patch_match_stereo' });
       await command('patch_match_stereo', '--workspace_path', dense, '--PatchMatchStereo.max_image_size', String(size),
         '--PatchMatchStereo.num_iterations', String(iterations));
-      step('Fusing depth maps…');
+      step('Fusing depth maps…', { stage:'stereo_fusion' });
       const output = join(dense, 'fused.ply');
       await command('stereo_fusion', '--workspace_path', dense, '--input_type', 'geometric', '--output_path', output);
       workspace.dense = output;
@@ -257,6 +263,7 @@ async function handleColmap(req, res, url) {
     if (action !== 'dense' && action !== 'trees') await cleanup().catch(() => {});
     if (!signal.aborted) step(error.message, { error:true });
   } finally {
+    clearInterval(heartbeat);
     busy = false;
     active = null;
     res.end();

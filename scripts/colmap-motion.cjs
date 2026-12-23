@@ -113,16 +113,65 @@ async function prepareMotion(log, signal) {
   await fs.writeFile(ready, '0.2');
 }
 
+// Native COLMAP writes to stage logs. Read only a small tail while a stage is active.
+const nativeStages = new Set(['feature_extractor', 'sequential_matcher', 'mapper',
+  'image_undistorter', 'patch_match_stereo', 'stereo_fusion', 'delaunay_mesher']);
+
+function motionReporter(directory, log) {
+  let stage, previous, reading = false;
+  const poll = async () => {
+    if (!stage || reading) return;
+    const active = stage;
+    reading = true;
+    let file;
+    try {
+      file = await fs.open(join(directory, active + '.log'));
+      const { size } = await file.stat();
+      const buffer = Buffer.alloc(Math.min(size, 4096));
+      await file.read(buffer, 0, buffer.length, size - buffer.length);
+      const line = buffer.toString().trim().split(/[\r\n]+/).at(-1)
+        .replace(/^.*?\.cc:\d+\]\s*/, '').trim();
+      if (stage !== active || !line || line === previous || !/[a-z]/i.test(line)) return;
+      previous = line;
+      const counts = line.match(/Processed (?:file|image) \[(\d+)\/(\d+)\]/i);
+      log(line.slice(0, 240), counts ? { current:Number(counts[1]), total:Number(counts[2]) } : {});
+    } catch {
+      // A log might not exist yet or the job might already have been removed.
+    } finally {
+      if (file) await file.close().catch(() => {});
+      reading = false;
+    }
+  };
+  const timer = setInterval(poll, 3000);
+  function receive(line) {
+    if (!line.startsWith('@motion ')) return log(line);
+    let event;
+    try { event = JSON.parse(line.slice(8)); }
+    catch { return log(line); }
+    if (typeof event?.message !== 'string') return log(line);
+    if (event.stage) {
+      stage = nativeStages.has(event.stage) ? event.stage : null;
+      previous = null;
+    }
+    const { stage: name, current, total } = event;
+    log(event.message, { stage:name, current, total });
+  }
+  return { receive, close() { stage = null; clearInterval(timer); } };
+}
+
 async function runMotion(args, log, signal) {
   const override = process.env.COLMAP_MOTION_PYTHON;
   if (!override) await prepareMotion(log, signal);
+  const reporter = motionReporter(args[1], log);
   try {
-    await execute(override || python, ['-I', '-B', '-X', 'utf8', '-u', entry, ...args], log, signal);
+    await execute(override || python, ['-I', '-B', '-X', 'utf8', '-u', entry, ...args], reporter.receive, signal);
   } catch (error) {
     if (override && error.code === 'ENOENT') {
       throw new Error(`Cannot start ${override}. Correct COLMAP_MOTION_PYTHON or unset it for automatic setup.`);
     }
     throw error;
+  } finally {
+    reporter.close();
   }
 }
 

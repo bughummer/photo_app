@@ -10,7 +10,7 @@ from .api import rebuild_dense, reconstruct_video
 from .presets import PRESETS
 
 
-def main():
+def main(log=None):
     p = argparse.ArgumentParser(
         description="Reconstruct a video into a new folder of colored point clouds."
     )
@@ -52,7 +52,7 @@ def main():
         "threads": args.threads,
         "gpus": args.gpus,
         "colmap": args.colmap,
-        "log": lambda msg: print(msg, flush=True),
+        "log": log or (lambda msg: print(msg, flush=True)),
     }
     try:
         settings = {

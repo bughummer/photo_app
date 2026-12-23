@@ -64,7 +64,7 @@ async function ensureTree(key, step, signal) {
         const progress = Math.floor(total * 100 / bytes);
         if (progress >= percent + 2) {
           percent = progress;
-          step('Downloading ' + key + ' vocabulary tree · ' + percent + '%');
+          step('Downloading ' + key + ' vocabulary tree · ' + percent + '%', {current:total, total:bytes});
         }
         yield chunk;
       }

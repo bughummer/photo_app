@@ -8,6 +8,8 @@ import cv2
 import numpy as np
 import pycolmap as pc
 
+from .progress import progress
+
 
 def load_image(path, mode=cv2.IMREAD_COLOR):
     # imdecode also supports paths outside the active Windows code page.
@@ -140,12 +142,17 @@ def match(folder, preset, threads, report, log, focal_length=None, vocab_tree=No
                 history.append(ft)
                 if len(pending) >= workers:
                     finish(pending.popleft())
-                if (i + 1) % 20 == 0:
-                    log(f"Extracted {i + 1}/{len(rows)} views, {verified} verified pairs")
+                if i == 0 or (i + 1) % 5 == 0 or i + 1 == len(rows):
+                    progress(
+                        log,
+                        f"Extracted {i + 1}/{len(rows)} views · {verified:,} verified pairs",
+                        current=i + 1,
+                        total=len(rows),
+                    )
             while pending:
                 finish(pending.popleft())
         if vocab_tree:
-            log("Searching for revisited views with the vocabulary tree")
+            progress(log, "Searching for revisited views with the vocabulary tree", stage="loops")
             groups = loop_candidates(
                 db,
                 [row.image_id for row in rows],
@@ -164,7 +171,14 @@ def match(folder, preset, threads, report, log, focal_length=None, vocab_tree=No
                 )
 
             with pc.DatabaseTransaction(db):
-                for idx, others in groups.items():
+                for number, (idx, others) in enumerate(groups.items()):
+                    if number % 5 == 0:
+                        progress(
+                            log,
+                            f"Checking revisits in {number}/{len(groups)} groups",
+                            current=number,
+                            total=len(groups),
+                        )
                     target = read(idx)
                     src = [read(j) for j in others]
                     pending.append((target, pool.submit(match_target, target, src, preset.checks)))
@@ -187,7 +201,7 @@ def match(folder, preset, threads, report, log, focal_length=None, vocab_tree=No
         )
 
 
-def reconstruct(folder, threads, report):
+def reconstruct(folder, threads, report, log=print):
     models = folder / "models"
     models.mkdir()
     opts = pc.IncrementalPipelineOptions()
@@ -204,8 +218,28 @@ def reconstruct(folder, threads, report):
     opts.ba_global_function_tolerance = 1e-6
     opts.ba_global_frames_ratio = 1.25
     opts.ba_global_points_ratio = 1.25
+    # Incremental mapping can start another model or discard a view.
+    # Report activity without implying all candidates will register.
+    added = 0
+
+    def initial_pair():
+        nonlocal added
+        added = 2
+        log("Initialized a camera pair")
+
+    def next_image():
+        nonlocal added
+        added += 1
+        if added < 10 or added % 5 == 0:
+            log(f"Mapping cameras · {added} views added to this model")
+
     results = pc.incremental_mapping(
-        str(folder / "database.db"), str(folder / "images"), str(models), opts
+        str(folder / "database.db"),
+        str(folder / "images"),
+        str(models),
+        opts,
+        initial_image_pair_callback=initial_pair,
+        next_image_callback=next_image,
     )
     return export_model(folder, results, report)
 

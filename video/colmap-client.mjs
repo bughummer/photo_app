@@ -7,7 +7,7 @@ export async function installedTrees() {
   return response.json();
 }
 
-export async function streamJob(mode, params, file, signal, status) {
+export async function streamJob(mode, params, file, signal, status, onProgress) {
   const response = await fetch('/api/colmap/' + mode + '?' + new URLSearchParams(params), {
     method:'POST', headers, body:file, signal
   });
@@ -21,7 +21,10 @@ export async function streamJob(mode, params, file, signal, status) {
       const event = JSON.parse(line);
       if (event.error) throw new Error(event.message);
       if (event.id || event.done) completed = event;
-      if (!signal.aborted) status(event.message);
+      if (!signal.aborted) {
+        onProgress?.(event);
+        if (!event.heartbeat) status(event.message);
+      }
     }
   }
   if (!completed) throw new Error('COLMAP stopped before finishing.');
@@ -34,8 +37,8 @@ export async function getOutput(output, id, signal) {
   return result;
 }
 
-export async function runColmapJob(mode, params, file, signal, status, output = mode) {
-  const event = await streamJob(mode, params, file, signal, status);
+export async function runColmapJob(mode, params, file, signal, status, output = mode, onProgress) {
+  const event = await streamJob(mode, params, file, signal, status, onProgress);
   const result = await getOutput(output, event.id, signal);
   return { ...event, result };
 }

@@ -16,6 +16,7 @@ from . import cuda, dense, frames, masks, meshing, sparse
 from .cloud import evaluate
 from .coverage import write_coverage
 from .presets import PRESETS, Preset
+from .progress import progress
 
 
 def _save(folder, report):
@@ -45,7 +46,7 @@ def _run(output, report, log):
             .replace("poisson", "Poisson")
             .replace("delaunay", "Delaunay")
         )
-        log(f"Starting {label}…")
+        progress(log, f"Starting {label}…", stage=name)
         report["stage"] = name
         _save(folder, report)
         t = perf_counter()
@@ -238,7 +239,7 @@ def reconstruct_video(
             with stage("features_and_matching"):
                 sparse.match(folder, settings, threads, report, log, focal_px, vocab_tree)
             with stage("mapping_and_export"):
-                rec = sparse.reconstruct(folder, threads, report)
+                rec = sparse.reconstruct(folder, threads, report, log)
         with stage("quality_check"):
             evaluate(rec, folder, report)
             write_coverage(rec, folder, report)

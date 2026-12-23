@@ -1,3 +1,4 @@
+import { startSceneProgress } from './scene-progress.mjs';
 import { mountMotionSettings } from './motion-settings.mjs';
 import { runColmapJob, getOutput } from './colmap-client.mjs';
 import * as THREE from '../node_modules/three/build/three.module.js';
@@ -85,6 +86,7 @@ export function mountSceneCloud(getMedia,status,download) {
     controller?.abort();
     controller = null;
     $('motionSettings').disabled = false;
+    $('sceneBuild').disabled = !getMedia();
     viewer?.clear();
     clearReconstruction();
     plyOutput = meshOutput = null;
@@ -198,9 +200,14 @@ export function mountSceneCloud(getMedia,status,download) {
     $('sceneStop').disabled=false;
     $('sceneDense').disabled=true;
     $('motionSettings').disabled = mode === 'motion';
-    status(mode==='motion' ? 'Starting COLMAP Motion…' : mode==='sparse' ? 'Sending video to the local COLMAP process…' : 'Starting dense reconstruction…');
+    $('sceneBuild').disabled = true;
+    const progress = startSceneProgress(mode, params, run.signal);
+    status('Processing on this device. Use Stop to cancel.');
     try {
-      const {id, message, result, mesh} = await runColmapJob(mode, params, file, run.signal, status);
+      const announce = message => {
+        if (controller === run && /switching to CPU|retrying|warning/i.test(message)) status(message);
+      };
+      const {id, message, result, mesh} = await runColmapJob(mode, params, file, run.signal, announce, mode, progress.update);
       await displayPLY(await result.blob(), run, message, mode);
       if (controller !== run || run.signal.aborted) return;
       colmapId = mode === 'motion' ? null : id;
@@ -214,7 +221,9 @@ export function mountSceneCloud(getMedia,status,download) {
     } catch(error) {
       if(controller===run)status(run.signal.aborted ? 'COLMAP reconstruction stopped.' : error.message,!run.signal.aborted);
     } finally {
+      progress.close();
       if(controller===run){
+        $('sceneBuild').disabled = !getMedia();
         if (mode === 'motion') {
           $('motionSettings').disabled = false;
           motionSettings.refresh();

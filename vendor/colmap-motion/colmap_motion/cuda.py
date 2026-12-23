@@ -10,6 +10,7 @@ from pathlib import Path
 import pycolmap as pc
 
 from . import masks, sparse
+from .progress import progress
 
 
 def executable(provided):
@@ -86,7 +87,7 @@ def runner(binary, folder, report, log, require_cuda=True):
         report["gpu_indices"] = gpu_indices(report.get("gpus", "0"))
 
     def run(stage, *args, timeout=None):
-        log(f"COLMAP {stage} (see {stage}.log)")
+        progress(log, "COLMAP · " + stage.replace("_", " "), stage=stage)
         stage_log = folder / f"{stage}.log"
         with stage_log.open("wb") as dest:
             result = subprocess.run(
