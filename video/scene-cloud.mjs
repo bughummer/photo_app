@@ -51,11 +51,15 @@ export function mountSceneCloud(getMedia,status,download) {
   preset.value = defaultColmapPreset;
   preset.onchange = applyPreset;
   applyPreset();
-  $('sceneEngine').onchange = () => {
+  function configure() {
+    const motion = $('videoEffect').value === 'colmap-motion';
+    $('motionSettings').hidden = !motion;
+    $('sceneEngine').parentElement.hidden = motion;
     const colmap = $('sceneEngine').value === 'colmap';
-    $('colmapSettings').hidden = $('sceneDense').hidden = !colmap;
-    $('sceneFov').parentElement.hidden = selector.parentElement.hidden = colmap;
+    $('colmapSettings').hidden = $('sceneDense').hidden = motion || !colmap;
+    $('sceneFov').parentElement.hidden = selector.parentElement.hidden = motion || colmap;
   };
+  $('sceneEngine').onchange = configure;
   pointSize.addEventListener('input', () => { $('scenePointSizeValue').value = pointSize.value + ' px'; });
   $('sceneFit').onclick = () => viewer.fit();
   $('sceneFitAll').onclick = () => viewer.fit(true);
@@ -158,12 +162,12 @@ export function mountSceneCloud(getMedia,status,download) {
     $('sceneOpen').disabled=true;
     $('sceneStop').disabled=false;
     $('sceneDense').disabled=true;
-    status(mode==='sparse' ? 'Sending video to the local COLMAP process…' : 'Starting dense reconstruction…');
+    status(mode==='motion' ? 'Starting COLMAP Motion…' : mode==='sparse' ? 'Sending video to the local COLMAP process…' : 'Starting dense reconstruction…');
     try {
       const {id, message, result} = await runColmapJob(mode, params, file, run.signal, status);
       await displayPLY(await result.blob(), run, message, mode);
       if (controller !== run || run.signal.aborted) return;
-      colmapId = id;
+      colmapId = mode === 'motion' ? null : id;
       if (mode === 'sparse') {
         $('sceneDense').textContent = `Build dense cloud · ${colmapPresets[params.preset].label}`;
       }
@@ -185,6 +189,11 @@ export function mountSceneCloud(getMedia,status,download) {
     const start=$('sceneStart').valueAsNumber,end=$('sceneEnd').valueAsNumber,fov=$('sceneFov').valueAsNumber;
     if(!(start>=0 && end>start && end<=media.duration)){
       status('Choose an interval inside the clip.',true);return;
+    }
+    if ($('videoEffect').value === 'colmap-motion') {
+      reset();
+      await runColmap('motion', {start,end,preset:$('motionPreset').value,backend:$('motionBackend').value},media.file);
+      return;
     }
     if($('sceneEngine').value==='colmap'){
       const fps=$('sceneFps').valueAsNumber;
@@ -252,5 +261,5 @@ export function mountSceneCloud(getMedia,status,download) {
       if(controller===run){controller=null;$('sceneStop').disabled=true;$('sceneOpen').disabled=false;}
     }
   };
-  return {reset};
+  return {configure,reset};
 }

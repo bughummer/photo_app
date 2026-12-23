@@ -139,3 +139,9 @@ Image Studio saves the current frame as PNG and its short loop as MP4 or WebM, d
 Choose **Eroded Identity** in either studio for a 4.8-second looping granular dissolution effect that preserves the source image’s colors by default. Turn on **Monochrome** in Tonal style if you want a black and white result. Fine grains carry colors sampled from the original photo, shuffle through localized flow fields, and settle back into a clearer image. The pale background stays comparatively calm. Use Dust, Ink, Signal, or Ash decay, or start from one of five editable presets. Face emphasis uses adjustable anchors; automatic placement is available when the browser supports FaceDetector. The effect can also be used on other images with generic erosion regions.
 
 Image Studio exports a still PNG and an MP4 or WebM loop when the browser encoder supports it. Video Studio previews the effect during playback and scrubbing, exports a frame PNG, and exports MP4 while copying compatible AAC audio. Processing stays local and uses the existing video export limits.
+
+### COLMAP Motion
+
+In Video Studio, open a video, select **COLMAP Motion** in the Effect menu, choose the interval, and click **Reconstruct walk**. Balanced uses adaptive frame selection. Automatic dense reconstruction tries CUDA and displays the reason if it switches to CPU. Rotate the result in the viewer and choose **Save colored PLY** to keep it.
+
+The first run needs internet access and Python 3.12 (on Windows, install the Python launcher). Video Studio installs the bundled Motion wheel and its dependencies in a private environment under your user profile. To use an existing Python environment containing the package, set `COLMAP_MOTION_PYTHON` to its interpreter before starting the app.

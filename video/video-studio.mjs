@@ -36,7 +36,7 @@ let exporting = false;
 let effect = normalizeEffect({ name: 'none', radius: 0.35, strength: 0.6 });
 let temporal = null;
 let cube = null;
-const isSceneCloud = () => $('videoEffect').value === 'scene-cloud';
+const isSceneCloud = () => ['scene-cloud','colmap-motion'].includes($('videoEffect').value);
 const sceneCloud = mountSceneCloud(()=>media,status,download);
 const timeArt = mountTimeControls(()=>media,status,download,pauseForSnapshot);
 const isSculpture = () => $('videoEffect').value === 'time-sculpture';
@@ -623,7 +623,8 @@ function updateEffect() {
   const name = $('videoEffect').value;
   clearTimeout(seekTimer);
   ++seekVersion;
-  if (!isSceneCloud()) sceneCloud.reset();
+  sceneCloud.reset();
+  sceneCloud.configure();
   if (!isSculpture() && (sculpture || sculptureLoading)) disposeSculpture();
   if (echoRenderer && (!usesHistory() || isFan() !== (echoRenderer instanceof AfterimageFanRenderer))) disposeEcho();
   if (name !== 'fractured-identity' && fracturePreview) disposeFracture();

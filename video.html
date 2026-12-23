@@ -17,7 +17,7 @@
       <aside class="video-panel">
         <div class="section-label">VIDEO EFFECT</div>
         <label for="videoEffect">Effect</label>
-        <select id="videoEffect"><option value="none">Original video</option><option value="fractured-identity">Turbulent Glass</option><option value="eroded-identity">Eroded Identity</option><option value="scene-cloud">Scene Point Cloud</option><option value="time-sculpture">Time Sculpture</option><option value="afterimage-fan">Afterimage Fan</option><option value="temporal-echoes">Temporal Echoes</option><option value="slit-scan">Slit Scan</option><option value="spacetime">Spacetime Cube</option></select>
+        <select id="videoEffect"><option value="none">Original video</option><option value="fractured-identity">Turbulent Glass</option><option value="eroded-identity">Eroded Identity</option><option value="scene-cloud">Scene Point Cloud</option><option value="colmap-motion">COLMAP Motion</option><option value="time-sculpture">Time Sculpture</option><option value="afterimage-fan">Afterimage Fan</option><option value="temporal-echoes">Temporal Echoes</option><option value="slit-scan">Slit Scan</option><option value="spacetime">Spacetime Cube</option></select>
         <div id="timeControls" hidden>
           <p id="timeHint"></p>
           <div class="cube-actions">
@@ -69,6 +69,7 @@
         </div>
         <div id="fracturedVideoControls" hidden></div><div id="erodedVideoControls" hidden></div>
         <div id="sceneControls" hidden>
+          <div id="motionSettings" hidden><label>Motion preset<select id="motionPreset"><option>fast</option><option selected>balanced</option><option>detail</option></select></label><label>Reconstruction<select id="motionBackend"><option value="auto">Dense · automatic GPU / CPU</option><option value="cpu">Dense · CPU</option><option value="cuda">Dense · CUDA</option><option value="off">Sparse only</option></select></label></div>
           <label>Reconstruction engine<select id="sceneEngine"><option value="colmap">COLMAP</option><option value="browser">Browser preview</option></select></label>
           <div id="colmapSettings">
             <label>COLMAP preset<select id="scenePreset"></select></label>

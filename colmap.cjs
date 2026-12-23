@@ -86,19 +86,21 @@ async function handleColmap(req, res, url) {
     } catch (error) { res.writeHead(500).end(error.message); }
     return;
   }
-  if (req.method === 'GET' && ownsModel && ['sparse', 'dense'].includes(action) && workspace[action]) {
+  if (req.method === 'GET' && ownsModel && ['sparse', 'dense', 'motion'].includes(action) && workspace[action]) {
     res.setHeader('Content-Type', 'application/octet-stream');
     await pipeline(createReadStream(workspace[action]), res).catch(() => {});
     return;
   }
-  if (req.method !== 'POST' || !['sparse', 'dense'].includes(action)) { res.writeHead(404).end(); return; }
+  if (req.method !== 'POST' || !['sparse', 'dense', 'motion'].includes(action)) { res.writeHead(404).end(); return; }
   if (busy) { res.writeHead(409).end('A COLMAP job is already running.'); return; }
   const start = Number(url.searchParams.get('start')), end = Number(url.searchParams.get('end'));
   const presetName = url.searchParams.get('preset') ?? defaultColmapPreset;
-  if (!Object.hasOwn(colmapPresets, presetName)) { res.writeHead(400).end('Unknown COLMAP preset.'); return; }
-  const preset = colmapPresets[presetName];
+  if (action === 'motion' ? !['fast','balanced','detail'].includes(presetName) : !Object.hasOwn(colmapPresets, presetName)) { res.writeHead(400).end('Unknown COLMAP preset.'); return; }
+  const preset = colmapPresets[presetName] || colmapPresets.balanced;
+  const backend = url.searchParams.get('backend') || 'auto';
+  if (action === 'motion' && !['auto','cpu','cuda','off'].includes(backend)) { res.writeHead(400).end('Unknown stereo backend.'); return; }
   const fps = Number(url.searchParams.get('fps') ?? preset.fps);
-  if (action === 'sparse' && !(Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && fps >= 1 && fps <= 6)) {
+  if (action !== 'dense' && !(Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && fps >= 1 && fps <= 6)) {
     res.writeHead(400).end('Invalid interval or frame rate.'); return;
   }
   busy = true;
@@ -112,19 +114,29 @@ async function handleColmap(req, res, url) {
   const command = (name, ...args) => run(workspace.colmap, [name, ...args], signal);
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
   try {
-    if (action === 'sparse') {
+    if (action !== 'dense') {
       await cleanup();
       const path = await fs.mkdtemp(join(tmpdir(), 'photo-flow-colmap-'));
       workspace = { path, id:randomUUID(), preset };
       const video = join(path, 'source'), images = join(path, 'images');
       const models = join(path, 'models');
-      await Promise.all([fs.mkdir(images), fs.mkdir(models)]);
+
       let bytes = 0;
       const limit = new Transform({ transform(chunk, encoding, callback) {
         bytes += chunk.length;
         callback(bytes > 500 * 1024 * 1024 ? new Error('Video exceeds the 500 MB limit.') : null, chunk);
       } });
       await pipeline(req, limit, createWriteStream(video), { signal });
+      if (action === 'motion') {
+        const output = join(path, 'motion');
+        await require('./scripts/colmap-motion.cjs').runMotion([video, output, '--start', String(start), '--end', String(end), '--preset', presetName, '--dense', backend], step, signal);
+        const report = JSON.parse(await fs.readFile(join(output,'report.json'),'utf8'));
+        workspace.motion = join(output, backend === 'off' ? 'sparse.ply' : 'dense.ply');
+        await fs.access(workspace.motion);
+        step(`COLMAP Motion · ${report.registered}/${report.selected} views · ${report.dense_backend === 'off' ? 'sparse' : report.dense_backend.toUpperCase()}${report.warnings?.length ? ' · ' + report.warnings.join(' ') : ''}`, {id:workspace.id});
+        return;
+      }
+      await Promise.all([fs.mkdir(images), fs.mkdir(models)]);
       step('Checking COLMAP…');
       workspace.colmap = await resolveColmap(step, signal);
       const extraction = await command('feature_extractor', '-h');
@@ -203,7 +215,7 @@ async function handleColmap(req, res, url) {
       step(`Dense point cloud ready. ${workspace.registration}`, { id:workspace.id });
     }
   } catch (error) {
-    if (action === 'sparse') await cleanup().catch(() => {});
+    if (action !== 'dense') await cleanup().catch(() => {});
     if (!signal.aborted) step(error.message, { error:true });
   } finally {
     busy = false;
